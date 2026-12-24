@@ -119,8 +119,6 @@
     projection = null
   })
   canvas.addEventListener('webglcontextrestored',init)
-  stars()
-  init()
   let resizeHandle
   function resize() {
     cancelAnimationFrame(resizeHandle)
@@ -173,45 +171,53 @@
     noticeTimer = setTimeout(() => { $('#notice').textContent='' },2600)
   }
   const music = $('#music'), sound = $('#sound')
-  // Muting lasts only until the page is reloaded.
-  let enabled = true, blocked = false
+  // Only an explicit mute should disable music for this visit.
+  let enabled = true, playing = false
   music.volume = volumeLevel(profile.musicVolume)
   function audioState() {
-    const playing = !music.paused
-    sound.setAttribute('aria-pressed',String(playing))
-    sound.title = playing ? '静音' : '播放背景音乐'
+    const state = !enabled ? 'muted' : playing ? 'playing' : 'ready'
+    sound.dataset.state = state
+    sound.title = state === 'playing' ? '静音' : state === 'muted' ? '取消静音' : '轻触播放背景音乐'
     sound.setAttribute('aria-label',sound.title)
   }
-  music.addEventListener('playing',audioState)
-  music.addEventListener('pause',audioState)
+  music.addEventListener('playing',() => {
+    playing = enabled && !music.paused && !document.hidden
+    audioState()
+  })
+  music.addEventListener('pause',() => {
+    if (music.paused) playing = false
+    audioState()
+  })
   function play() {
     if (!enabled || document.hidden || !music.paused) return
-    blocked = false
     music.play().then(() => {
       if (!enabled || document.hidden) music.pause()
-      audioState()
     }).catch(e => {
-      blocked = e.name === 'NotAllowedError'
-      if (!blocked && e.name !== 'AbortError') notify('音乐暂时无法播放，点击声波图标重试')
+      if (e.name !== 'NotAllowedError' && e.name !== 'AbortError') notify('音乐暂时无法播放，点击声波图标重试')
       audioState()
     })
   }
   sound.onclick = () => {
-    enabled = music.paused
+    enabled = !playing
     if (enabled) play()
-    else music.pause()
+    else {
+      playing = false
+      music.pause()
+    }
     audioState()
   }
   function retryMusic(event) {
-    // Let the sound button handle its own tap without toggling twice.
-    if (blocked && !sound.contains(event.target)) play()
+    if (!sound.contains(event.target)) play()
   }
-  document.addEventListener('pointerup',retryMusic)
-  document.addEventListener('click',retryMusic)
-  document.addEventListener('keydown',retryMusic)
+  // Attempt playback inside the gesture, before sensor or fullscreen requests.
+  for (const type of ['mousedown','touchend','pointerup','click','keydown']) {
+    document.addEventListener(type,retryMusic,{capture:true,passive:true})
+  }
   document.addEventListener('WeixinJSBridgeReady',play,{once:true})
   audioState()
   play()
+  stars()
+  init()
   const screenButton = $('#screen')
   screenButton.hidden = !document.fullscreenEnabled
   screenButton.onclick = async () => {

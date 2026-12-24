@@ -25,8 +25,12 @@ button:focus-visible {outline:1px solid #c0eeff}
 .disc i {width:2px; background:currentColor; height:8px; border-radius:2px}
 .disc i:nth-child(even) {height:13px}
 .disc i:nth-child(3) {height:18px}
-#sound[aria-pressed=false] .disc:after {content:"";position:absolute;width:23px;height:2px;background:currentColor;transform:rotate(45deg);box-shadow:0 -2px #07192c}
-#sound[aria-pressed=true] i {color:#aaebff;animation:bars .56s ease-in-out infinite alternate}
+#sound[data-state=muted] .disc:after {content:"";position:absolute;width:23px;height:2px;background:currentColor;transform:rotate(45deg);box-shadow:0 -2px #07192c}
+#sound[data-state=ready] .disc {animation:invite 1.8s ease-in-out infinite alternate}
+#sound[data-state=ready] .disc:after {content:"";position:absolute;right:-2px;bottom:-2px;width:15px;height:15px;border-radius:50%;background:#b4eaff;box-shadow:0 0 0 2px #041325}
+#sound[data-state=ready] .disc:before {content:"";position:absolute;z-index:1;right:2px;bottom:1.5px;border-left:6px solid #07223a;border-block:4px solid transparent}
+@keyframes invite {to{border-color:#a4deff;box-shadow:0 0 13px #66caff55}}
+#sound[data-state=playing] i {color:#aaebff;animation:bars .56s ease-in-out infinite alternate}
 #sound i:nth-child(2) {animation-delay:-.55s}
 #sound i:nth-child(3) {animation-delay:-.3s}
 #sound i:nth-child(4) {animation-delay:-.75s}
@@ -104,4 +108,4 @@ h1 {font-weight:450; color:#e7f4ff; font-size:clamp(16px,1.65vw,27px); letter-sp
   .signal {letter-spacing:0;font-size:12px}
   h1 {font-size:14px;letter-spacing:.15em}
 }
-@media (prefers-reduced-motion:reduce) {#sound[aria-pressed=true] i {animation:none}}
+@media (prefers-reduced-motion:reduce) {#sound[data-state=playing] i,#sound[data-state=ready] .disc {animation:none}}

@@ -7,17 +7,17 @@
   <meta name="robots" content="noindex,nofollow">
   <title>咩咩的成长舱</title>
   <link rel="icon" href="./orbit.svg">
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=3">
   <script defer src="./profile.js"></script>
   <script defer src="./assets/scene.js"></script>
-  <script defer src="./home.js?v=2"></script>
+  <script defer src="./home.js?v=3"></script>
 </head>
 <body>
   <main>
     <canvas id="stars" aria-hidden="true"></canvas>
     <header>
       <div class="brand"><img src="./orbit.svg" width="36" height="36" alt=""><span id="brand">咩咩的成长舱</span></div>
-      <button id="sound" aria-label="播放背景音乐" aria-pressed="false">
+      <button id="sound" aria-label="播放背景音乐" data-state="ready">
         <span class="disc"><i></i><i></i><i></i><i></i><i></i></span>
       </button>
       <button id="screen" hidden aria-label="进入全屏" title="进入全屏">
@@ -55,7 +55,7 @@
       </div>
     </section>
     <span id="notice" role="status"></span>
-    <audio id="music" src="./assets/first-light.mp3" preload="none" loop playsinline></audio>
+    <audio id="music" src="./assets/first-light.mp3" preload="auto" loop playsinline></audio>
   </main>
 </body>
 </html>
