@@ -173,9 +173,8 @@
     noticeTimer = setTimeout(() => { $('#notice').textContent='' },2600)
   }
   const music = $('#music'), sound = $('#sound')
-  const key = 'mie.home.music'
+  // Muting lasts only until the page is reloaded.
   let enabled = true, blocked = false
-  try { enabled = localStorage.getItem(key) !== 'false' } catch {}
   music.volume = volumeLevel(profile.musicVolume)
   function audioState() {
     const playing = !music.paused
@@ -199,12 +198,18 @@
   }
   sound.onclick = () => {
     enabled = music.paused
-    try { localStorage.setItem(key,String(enabled)) } catch {}
     if (enabled) play()
     else music.pause()
     audioState()
   }
-  stage.addEventListener('pointerup',() => { if (blocked && enabled) play() })
+  function retryMusic(event) {
+    // Let the sound button handle its own tap without toggling twice.
+    if (blocked && !sound.contains(event.target)) play()
+  }
+  document.addEventListener('pointerup',retryMusic)
+  document.addEventListener('click',retryMusic)
+  document.addEventListener('keydown',retryMusic)
+  document.addEventListener('WeixinJSBridgeReady',play,{once:true})
   audioState()
   play()
   const screenButton = $('#screen')
