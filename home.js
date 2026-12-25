@@ -54,7 +54,7 @@
       group.replaceChildren(...digits, group.lastElementChild)
     })
     clock.setAttribute('aria-label',state.groups.map((s,i) => Number(s)+units[i]).join(''))
-    const caption = state.finished ? state.caption : '距离'+profile.name+'正式上线还有'
+    const caption = state.finished ? profile.name+'的数字生命已诞生' : '距离'+profile.name+'的数字生命诞生还有'
     if ($('#caption').textContent !== caption) $('#caption').textContent = caption
     if (day !== age) {
       day = age

@@ -74,12 +74,22 @@ h1 {font-weight:450; color:#e7f4ff; font-size:clamp(16px,1.65vw,27px); letter-sp
 .track {margin-top:13px;border-radius:2px;background:#18334e;height:3px}
 #fill {width:0;position:relative;border-radius:inherit;height:100%;background:linear-gradient(90deg,#2271c7,#68d6ff 88%,#c0f6ff);box-shadow:0 0 9px #45b9ff57}
 #fill:not(.empty):after {content:"";position:absolute;right:-1px;top:-1px;border-radius:50%;width:5px;height:5px;background:#f2feff;box-shadow:0 0 6px 2px #52c8ff}
+.enter {
+  display:inline-flex;align-items:center;justify-content:center;gap:14px;
+  margin-top:clamp(26px,5vh,52px);min-height:48px;padding:0 23px;
+  font-size:15px;letter-spacing:.13em;text-decoration:none;color:#e4faff;
+  background:linear-gradient(110deg,#12416cbb,#082544bb);border:1px solid #7ad9ff99;
+  border-radius:32px;box-shadow:inset 0 0 16px #4dc9ff12,0 0 24px #239bfe1a;
+  touch-action:manipulation
+}
+.enter svg {width:20px;height:20px;fill:none;stroke:#9ce5ff;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.enter:is(:hover,:focus-visible,:active) {background:#164772;border-color:#a6ecff;box-shadow:0 0 22px #319ce64d}
 #notice {position:absolute;top:calc(64px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);color:#d6edff;background:#001127e0;border-radius:22px;padding:.7em 1.2em;font-size:13px;white-space:nowrap;pointer-events:none}
 #notice:empty {display:none}
 @media (max-aspect-ratio: 11/10) {
   main {
-    --center:50%; grid-template-columns:100%; grid-template-rows:minmax(0,1fr) clamp(140px,24.6vh,242px);
-    min-height:490px; padding:env(safe-area-inset-top) 0 max(2.3vh,env(safe-area-inset-bottom));
+    --center:50%; grid-template-columns:100%; grid-template-rows:minmax(0,1fr) clamp(205px,calc(24.6dvh + 60px),312px);
+    min-height:460px; padding:env(safe-area-inset-top) 0 max(2.3dvh,env(safe-area-inset-bottom));
   }
   header {padding:max(6px,env(safe-area-inset-top)) 6px 0;justify-content:space-between}
   .brand,.gesture,.signal svg {display:none}
@@ -94,16 +104,18 @@ h1 {font-weight:450; color:#e7f4ff; font-size:clamp(16px,1.65vw,27px); letter-sp
   .unit {font-size:clamp(12px,1.55vh,16px);margin-top:.95vh}
   .signal {font-size:clamp(12px,1.65vh,17px);letter-spacing:.045em}
   .progress {width:min(68%,365px);margin:0}
+  .enter {min-height:46px;margin:4px 0 0;font-size:14px}
   .meta {font-size:clamp(12px,1.5vh,16px)}
   .track {margin-top:.9vh}
 }
 @media (max-height:560px) and (min-aspect-ratio:11/10) {
   main {min-height:300px}
   header {padding:4px max(10px,env(safe-area-inset-right)) 0 max(10px,env(safe-area-inset-left))}
-  .brand {visibility:hidden}
+  .brand {display:none}
   .gesture,.signal svg {display:none}
   .scene {height:100%}
   .progress {margin-top:16px}
+  .enter {min-height:44px;margin-top:16px;font-size:13px;gap:9px;padding:0 17px}
   .clock {margin:20px 0}
   .signal {letter-spacing:0;font-size:12px}
   h1 {font-size:14px;letter-spacing:.15em}

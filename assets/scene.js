@@ -795,7 +795,14 @@ function createProjection(canvas, size, setLive) {
   }
 }
 
-module.exports = { createProjection }
+// The orbital gallery shares the same model, pose, sampling and heartbeat.
+function infantCloud(count) {
+  const model = createInfant()
+  tuckChin(model.vertices)
+  return { dots:surfaceDots(model,count), heart:heartDots() }
+}
+
+module.exports = { createProjection, infantCloud, pulsePower }
 
 libs['./projection'] = module.exports }
 return {...libs['./animation'], ...libs['./countdown'], ...libs['./digits'], ...libs['./projection']} })();
