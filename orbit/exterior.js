@@ -121,10 +121,13 @@ export const orbitalSky=`
     vec3 tint=mix(vec3(.45,.67,1.),vec3(1.,.91,.75),smoothstep(.63,1.,r.y));
     return tint*(core+gleam)*(.055+1.53*rank*rank)*swell;
   }
-  vec3 ground(float u,float h){
+  vec3 ground(float u,float v,vec2 du,vec2 dv){
     float x=clamp(u,.002,.998);
     float limb=.46-.36*(x-.5)*(x-.5);
-    return texture2D(sky,vec2(x,clamp(limb+.31*atan(7.6*h),.003,.997)),-.22).rgb;
+    vec2 uv=vec2(x,clamp(limb+v,.003,.997));
+    // Include the local slope of the curved horizon in both screen axes.
+    vec2 dy=dv-.72*(x-.5)*du;
+    return textureGrad(sky,uv,vec2(du.x,dy.x),vec2(du.y,dy.y)).rgb;
   }
   void main(){
     vec3 d=normalize(P-cameraPosition);
@@ -146,9 +149,14 @@ export const orbitalSky=`
       vec2 dust=vec2(atan(-nearRay.z,-nearRay.x),asin(nearRay.y));
       stars+=.54*field(dust-vec2(.013,-.002)*clock,19.,pixel,clock*1.23);
     }
-    // Overlap two ends of the source strip, avoiding any backwards cycle.
-    float track=.83*fract((.052+.389*lon-.0018*clock)/.83);
-    vec3 surface=mix(ground(track+.83,h),ground(track,h),smoothstep(0.,.17,track));
+    // Differentiate BEFORE wrapping. Otherwise a 2x2 pixel quad spanning
+    // the seam picks a very coarse mip for one frame, even in the overlap.
+    float u=.389*lon,v=.31*atan(7.6*h);
+    const float sharpness=exp2(-.22);
+    vec2 du=vec2(dFdx(u),dFdy(u))*sharpness;
+    vec2 dv=vec2(dFdx(v),dFdy(v))*sharpness;
+    float track=.83*fract((.052+u-.0018*clock)/.83);
+    vec3 surface=mix(ground(track+.83,v,du,dv),ground(track,v,du,dv),smoothstep(0.,.17,track));
     vec3 c=surface*mix(vec3(.43,.68,1.02),vec3(1.03,1.12,1.28),smoothstep(-.11,.01,h));
     c=mix(c,stars,smoothstep(.004,.043,h));
     c+=vec3(.057,.18,.42)*exp(-abs(h)*54.);
