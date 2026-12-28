@@ -40,7 +40,7 @@
       "./ride.js":"./ride.js?v=warmer-1"
     }}
   </script>
-  <link rel="modulepreload" href="./gallery.js?v=archive-1">
+  <link rel="modulepreload" href="./gallery.js?v=archive-2">
   <script type="module">
     const loading=document.querySelector('#loading')
     const status=loading.querySelector('[role=status]')
@@ -54,7 +54,7 @@
       loading.querySelector('output').textContent='0'+n+' / 08'
     }
     try{
-      const gallery=await import('./gallery.js?v=archive-1')
+      const gallery=await import('./gallery.js?v=archive-2')
       await gallery.start(phase)
       phase(8,'舱内视图已就绪')
       loading.classList.add('ready')

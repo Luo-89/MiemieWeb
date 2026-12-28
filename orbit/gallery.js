@@ -409,6 +409,12 @@ export async function start(report){
         for(let o=object;o;o=o.parent)if(!o.visible)return false
         return true
       })
+      // A portrait close-up fills almost the entire screen. The supply
+      // lines and console can open it, but only the vessel keeps it open.
+      if(current===0&&i===0&&result){
+        const {x,y,z}=result.point
+        if(y<.63||y>1.88||Math.hypot(x,z)>.86)return
+      }
       // A bottle visible through the sliding glass takes click priority.
       if(i>=firstDoor&&idx>=firstJar&&idx<firstDoor)return
       if(result&&result.distance<best){best=result.distance;idx=i}
