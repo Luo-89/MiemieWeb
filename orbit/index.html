@@ -28,7 +28,7 @@
       "./music.js":"./music.js?v=mobile-1",
       "./atlas.js":"./atlas.js?v=mobile-1",
       "./exhibits.js":"./exhibits.js?v=coord-1",
-      "./showcase.js":"./showcase.js?v=steady-2",
+      "./showcase.js":"./showcase.js?v=loop-1",
       "./optics.js":"./optics.js?v=mobile-1",
       "./laboratory.js":"./laboratory.js?v=mobile-1",
       "./walk.js":"./walk.js?v=mobile-1",
@@ -55,7 +55,7 @@
       "./ride.js":"./ride.js?v=warmer-1"
     }}
   </script>
-  <link rel="modulepreload" href="./gallery.js?v=breeze-1">
+  <link rel="modulepreload" href="./gallery.js?v=loop-1">
   <script type="module">
     const loading=document.querySelector('#loading')
     const status=loading.querySelector('[role=status]')
@@ -69,7 +69,7 @@
       loading.querySelector('output').textContent='0'+n+' / 08'
     }
     try{
-      const gallery=await import('./gallery.js?v=breeze-1')
+      const gallery=await import('./gallery.js?v=loop-1')
       if(await gallery.start(phase)){
         phase(8,'舱内视图已就绪')
         loading.classList.add('ready')

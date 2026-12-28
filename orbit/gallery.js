@@ -11,7 +11,7 @@ import {displays,photos,metrics} from './displays.js'
 import {navigator3d} from './walk.js'
 import {flight} from './aisle.js'
 import {musicPlayer} from './music.js'
-import {shots,starts,chapter,duration,viewAt} from './showcase.js'
+import {shots,starts,chapter,duration,entrance,viewAt} from './showcase.js'
 
 const $=s=>document.querySelector(s)
 const profile={...MiePreview.defaults,...MieProfile}
@@ -220,10 +220,7 @@ export async function start(report){
   })
   function cameraPose(){
     const a=phase(),short=innerHeight<=520&&a>1
-    if(current<0){
-      const distance=compact.matches?6.84:Math.max(5.91,Math.min(6.54,10.49/a))
-      return {pos:vec(0,1.684,distance),aim:vec(0,1.087,0),offset:0,zoom:compact.matches?1.08:1.31}
-    }
+    if(current<0)return entrance(a,compact.matches)
     if(current===rover){
       // Keep the chosen eye position while the wheels finish braking.
       parkedView??=roverPose(devices[rover],a,short)
@@ -247,8 +244,7 @@ export async function start(report){
     progress=reduced?1:0
     trip=null
   }
-  // The rover's third-person camera is in the aisle. The optical sensors
-  // and edited tour have their own cuts, sometimes inside equipment.
+  // Only sensor changes require the shutter. The tour uses the open aisle.
   function changeView(next,after,first=false){
     const lens=next===1&&ride===1
     if(next===ride&&!cut&&!after&&(!lens||first===inputRide.firstPerson))return
@@ -316,13 +312,7 @@ export async function start(report){
   $('#hold').onclick=pause
   $('#exitRide').onclick=()=>changeView(0)
   function select(i){
-    if(showing){
-      changeView(0,()=>{
-        leaveExhibit()
-        select(i)
-      })
-      return
-    }
+    if(showing)leaveExhibit()
     if(ride||cut?.apply){
       changeView(0,i<0?null:()=>select(i))
       return
@@ -380,6 +370,7 @@ export async function start(report){
   function beginShow(){
     leaveExhibit()
     current=-1
+    origin=null
     $('#freeze').textContent='暂停'
     showing=true
     seek(0)
@@ -387,7 +378,7 @@ export async function start(report){
   }
   $('#tour').onclick=()=>{
     if(showing)select(-1)
-    else if(!cut)changeView(0,beginShow)
+    else if(!cut)beginShow()
   }
   function jump(i){
     if(frozen){frozen=false;$('#freeze').textContent='暂停'}
@@ -652,30 +643,31 @@ export async function start(report){
     const dt=delta/1000
     if(!pendingSize)adapt(dt,moving)
     if(pendingSize)resize()
-    // Keep the guided tour on wall time. Don't fast-forward machinery
-    // through a hidden tab, a long render stall or reduced motion.
+    // Don't fast-forward the camera or machinery after a long render stall.
     transition(dt)
     const still=reduced&&!showing&&!(ride&&optIn)&&!(walking&&walker.cruising)
     elapsed=still?0:elapsed+(paused||frozen?0:Math.min(dt,ride?.075:.18))
     last=ms
-    if(showing&&!frozen&&!cut){
-      if(showTime+dt>=duration)select(-1)
-      else seek(showTime+dt)
+    if(showing&&!frozen&&!cut&&progress===1){
+      // Allow extra time to cross the narrower horizontal field of a phone.
+      const pace=(.76+.24*T.MathUtils.smoothstep(phase(),.5,1.25))*(reduced?.75:1)
+      seek((showTime+Math.min(dt,.08)*pace)%duration)
     }
     clock.value=still?0:elapsed
     dolly=T.MathUtils.lerp(dolly,desiredDolly,reduced?1:1-Math.exp(-dt*11))
     inputRide.tick(dt,paused)
     const boarding=ride===1&&progress<1&&!reduced
-    let shot=boarding?rideShot(0):walking?walker.tick(dt,phase(),!reduced,progress<1):cameraPose()
+    let shot=showing?viewAt(part,phase(),compact.matches):
+      boarding?rideShot(0):walking?walker.tick(dt,phase(),!reduced,progress<1):cameraPose()
     let mix=1
-    if(progress<1&&!showing&&!reduced){
+    if(progress<1&&!reduced){
       trip??=flight(previous,shot)
       progress=Math.min(1,progress+Math.min(dt,.075)/trip.duration)
       mix=trip.apply(progress,shot,camera.position,aim)
     }else progress=1
-    const inside=showing?part.i>0:(progress<1?camera.position:shot.pos).z<2.86
-    animate(clock.value,view.height,turn,part?.focus??current,0,still,city,ride,inputRide,inside,boarding,walking?walker.subject:null)
-    if(showing)shot=viewAt(part,phase(),devices)
+    const inside=(progress<1?camera.position:shot.pos).z<2.86
+    const subject=walking?walker.subject:showing&&showTime>=14.5&&showTime<21?'cot':null
+    animate(clock.value,view.height,turn,current,0,still,city,ride,inputRide,inside,boarding,subject)
     if(ride&&!boarding)shot=rideShot(paused?0:Math.min(dt,.075))
     if(progress===1){
       trip=null
