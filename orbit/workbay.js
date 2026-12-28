@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js'
 import {roverScale} from './driving.js'
-import {group,mesh,box,disk,ring,black,night,steel,blue,ice,panelGlow,lightBars,paint,texture,TAU} from './hardware.js'
+import {group,mesh,box,disk,ring,black,night,steel,blue,ice,panelGlow,lightBars,indicator,paint,texture,TAU} from './hardware.js'
 import {consolidate} from './laboratory.js'
 import {bolt,drum,strut} from './equipment.js'
 
@@ -83,8 +83,15 @@ function turn(g,m,points){
   return mesh(g,new T.LatheGeometry(points.map(([r,y])=>new T.Vector2(r,y)),112),m)
 }
 function leds(g,x,y,z,n,step=.023){
-  lightBars(g,Array.from({length:n},(_,i)=>[i%4===0?pin:azure,.013,.007,x+(i-(n-1)/2)*step,y,z+.002]))
-  panelGlow(g,x,y,z+.003,n*step*1.75,.064,0x1c91ff,.69)
+  const bars=lightBars(g,Array.from({length:n},(_,i)=>[i%4===0?pin:azure,.013,.007,x+(i-(n-1)/2)*step,y,z+.002]))
+  return indicator(bars,panelGlow(g,x,y,z+.003,n*step*1.75,.064,0x1c91ff,.69))
+}
+// Short read/write pairs separated by quiet intervals. The lane-specific
+// clocks run on scene time, so pausing also holds the current light state.
+function transfer(t){
+  const x=t-Math.floor(t)
+  const pulse=(mid,width)=>1-T.MathUtils.smoothstep(Math.abs(x-mid),0,width)
+  return pulse(.22,.132)+.69*pulse(.46,.10)
 }
 function cabinet(g){
   // Independently latched electronics cartridges inside the left bulkhead.
@@ -99,7 +106,7 @@ function cabinet(g){
   box(rack,tungsten,.013,.716,.604,-.318,0,.009,.005)
   box(rack,gun,.53,.153,.062,0,.294,.36,.016)
   box(rack,obsidian,.368,.084,.02,0,.291,.395,.01)
-  leds(rack,0,.29,.407,6,.029)
+  const network=leds(rack,0,.29,.407,6,.029),drives=[]
   box(rack,steel,.539,.036,.048,0,.198,.374,.004)
   for(let j=0;j<3;j++){
     const unit=group(rack,0,.104-.181*j,.362)
@@ -108,8 +115,26 @@ function cabinet(g){
     box(unit,black,.322,.051,.014,0,.021,.042,.006)
     box(unit,steel,.291,.012,.014,0,.015,.052,.005)
     for(const side of [-1,1])bolt(unit,side*.211,0,.042)
-    leds(unit,.103,-.037,.044,j===1?4:2)
+    drives.push(leds(unit,.103,-.037,.044,j===1?4:2))
     for(let k=0;k<5;k++)box(unit,black,.012,.021,.006,-.184+.019*k,-.033,.043)
+  }
+  const ports=new Float32Array(6),lane=new Float32Array(4)
+  return (time,access)=>{
+    ports[0]=.73+.16*Math.sin(time*1.47)
+    const tick=time*.54+.072*Math.sin(time*2.47)
+    for(let i=1;i<6;i++)ports[i]=.076+(.85+.64*access)*transfer(tick-i*.072)
+    network(ports)
+    for(let j=0;j<3;j++){
+      const slot=time*(.49+.113*j)+j*.39+.107*Math.sin(time*1.83+j)
+      const read=transfer(slot)
+      lane[0]=.14+.28*access+1.26*read
+      lane[1]=.055+1.27*transfer(slot-.123)+.40*access
+      if(j===1){
+        lane[2]=.085+1.23*transfer(slot-.206)
+        lane[3]=.065+(.93+access)*transfer(slot-.284)
+      }
+      drives[j](lane)
+    }
   }
 }
 function keyboard(g){
@@ -147,7 +172,7 @@ function keyboard(g){
   box(tray,gun,.454,.009,.056,0,.046,.096,.003)
   box(tray,azure,.297,.002,.004,0,.051,.109)
   for(const s of [-1,1])box(tray,ice,.013,.009,.012,s*.259,.035,.185)
-  leds(tray,-.219,.003,.201,3)
+  return leds(tray,-.219,.003,.201,3)
 }
 export function consoleBay(desk){
   const fixed=group(desk)
@@ -163,8 +188,7 @@ export function consoleBay(desk){
     box(fixed,rim,w-.021,.006,.012,x,-.279,.038,.002)
     for(const s of [-1,1])bolt(fixed,x+s*(w*.5-.032),-.3,.043)
   }
-  cabinet(fixed)
-  keyboard(fixed)
+  const activity=cabinet(fixed),keys=keyboard(fixed)
   for(const [x,y] of [[-.382,.105],[.309,.112]]){
     const bracket=group(fixed,x,y,-.557)
     box(bracket,gun,.144,.228,.112,0,0,-.112,.028)
@@ -175,7 +199,7 @@ export function consoleBay(desk){
   }
   consolidate(fixed)
   const direction=new T.Vector3(),axis=new T.Vector3(0,0,1)
-  return [[-.382,.105],[.309,.112]].map(([x,y])=>{
+  const telescope=[[-.382,.105],[.309,.112]].map(([x,y])=>{
     const anchor=new T.Vector3(x,y,-.44)
     const link=box(desk,tungsten,.036,.037,1,0,0,0,.005)
     return position=>{
@@ -185,6 +209,10 @@ export function consoleBay(desk){
       link.quaternion.setFromUnitVectors(axis,direction.normalize())
     }
   })
+  return {telescope,updateLights(time,access){
+    activity(time,access)
+    keys(.57+.52*access)
+  }}
 }
 
 // Rounded sections swept up the inclined seat spine, with a narrow waist
@@ -331,8 +359,16 @@ export function serviceDisc(scene){
   }
   box(g,gun,.167,.048,.016,0,.126,.381,.008)
   box(g,black,.151,.035,.012,0,.126,.389,.006)
-  lightBars(g,[[azure,.115,.014,0,.126,.398],[pin,.095,.006,0,.126,.402]])
-  panelGlow(g,0,.127,.405,.269,.067,0x098aff,.55)
+  const nose=lightBars(g,[[azure,.115,.014,0,.126,.398],[pin,.095,.006,0,.126,.402]])
+  const running=indicator(nose,panelGlow(g,0,.127,.405,.269,.067,0x098aff,.55))
+  const last=g.position.clone()
+  let speed=0
+  g.userData.signal=(time,dt)=>{
+    const motion=dt>0?Math.min(1,g.position.distanceTo(last)/(.19*dt)):0
+    last.copy(g.position)
+    speed+=(motion-speed)*(1-Math.exp(-dt*4.1))
+    running(T.MathUtils.lerp(.56+.22*Math.sin(time*2.23),1.18,speed))
+  }
   consolidate(g)
   g.add(...wheels)
   g.scale.setScalar(roverScale)

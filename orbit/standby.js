@@ -44,6 +44,7 @@ function playlist(panel,maps,period){
     two.value=maps[to]
     mixBy.value=blend
     idle.value=opacity
+    return 4*blend*(1-blend)*opacity
   }
 }
 export function standby(album,status,face,panels){
@@ -72,7 +73,6 @@ export function standby(album,status,face,panels){
     levels.value.fill(0)
     levels.value[from]=1-blend
     levels.value[to]=blend
-    photos(step,weight.value,arrival==='desk')
-    metrics(step,weight.value)
+    return Math.max(photos(step,weight.value,arrival==='desk'),metrics(step,weight.value))
   }
 }

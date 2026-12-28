@@ -91,30 +91,61 @@ export const planetShader=`
       vec3(.018,.052,.119)*max(0.,-N.y)*(.36+.64*r);
     float glow=exp(-abs(r-1.)*17.)*smoothstep(.04,.95,dot(q,L.xy));
     // The blue limb of Earth is in front of the distant night side.
-    lit+=skyColor*vec3(.34,.43,.52)*(1.-sun);
+    lit+=min(skyColor,vec3(.045))*vec3(.34,.43,.52)*(1.-sun);
     return mix(skyColor,lit,1.-smoothstep(1.-aa,1.+aa,r))+glow*albedo*.59;
   }
 `
 
 // A single orbital environment, sampled by world direction on both glazing
-// meshes and by the mirrored camera. Only the ground moves under the stars.
+// meshes and by the mirrored camera. Stars are independent of the Earth strip.
 export const orbitalSky=`
   uniform sampler2D sky;
   uniform float clock;
   varying vec3 P;
   ${planetShader}
+  // One emitter per angular cell. A pixel-sized reconstruction radius
+  // keeps very small stars from popping in and out during camera travel.
+  vec3 field(vec2 angle,float density,float pixel,float t){
+    vec2 grid=angle*density;
+    vec3 seed=fract(floor(grid).xyx*vec3(.1031,.1030,.0973));
+    seed+=dot(seed,seed.yzx+33.33);
+    vec3 r=fract((seed.xxy+seed.yzz)*seed.zyx);
+    vec2 delta=(fract(grid)-.19-.62*r.xy)/density;
+    float rank=r.z*r.z*r.z;
+    float radius=.00035+.00088*rank;
+    float variance=radius*radius+.42*pixel*pixel;
+    float q=dot(delta,delta)/variance;
+    float core=exp(-q)*(.10+.9*radius*radius/variance);
+    float gleam=exp(-.118*q)*.039*rank;
+    float swell=.78+.22*sin(6.283*r.x+t*(.65+1.17*r.y));
+    vec3 tint=mix(vec3(.45,.67,1.),vec3(1.,.91,.75),smoothstep(.63,1.,r.y));
+    return tint*(core+gleam)*(.055+1.53*rank*rank)*swell;
+  }
   vec3 ground(float u,float h){
     float x=clamp(u,.002,.998);
     float limb=.46-.36*(x-.5)*(x-.5);
-    return texture2D(sky,vec2(x,clamp(limb+.31*atan(7.6*h),.003,.997))).rgb;
+    return texture2D(sky,vec2(x,clamp(limb+.31*atan(7.6*h),.003,.997)),-.22).rgb;
   }
   void main(){
     vec3 d=normalize(P-cameraPosition);
     // Longitude increases to the right across the entire port wall.
     float lon=atan(-d.z,-d.x);
-    float h=asin(clamp(d.y,-1.,1.))-.15+.105*(lon-.115)*(lon-.115);
-    float u=.50+.32*atan(1.29*lon);
-    vec3 stars=ground(u,h)*vec3(.71,.96,1.36)+vec3(.001,.003,.009);
+    float lat=asin(clamp(d.y,-1.,1.));
+    float h=lat-.15+.105*(lon-.115)*(lon-.115);
+    float pixel=max(length(dFdx(d)),length(dFdy(d)));
+    vec2 angle=vec2(lon,lat);
+    vec2 catalog=angle-vec2(.0024,.00031)*clock;
+    vec3 stars=vec3(.0013,.003,.0095);
+    if(h>.004){
+      float veil=mottling(catalog*vec2(8.,23.));
+      float band=lat-.25+.09*sin(4.*catalog.x)+.04*veil;
+      stars+=vec3(.005,.012,.026)*exp(-band*band*130.)*(.26+.74*veil);
+      stars+=field(catalog,55.,pixel,clock);
+      // Near specks cross the line of sight with the observer's parallax.
+      vec3 nearRay=normalize(d+cameraPosition*.019);
+      vec2 dust=vec2(atan(-nearRay.z,-nearRay.x),asin(nearRay.y));
+      stars+=.54*field(dust-vec2(.013,-.002)*clock,19.,pixel,clock*1.23);
+    }
     // Overlap two ends of the source strip, avoiding any backwards cycle.
     float track=.83*fract((.052+.389*lon-.0018*clock)/.83);
     vec3 surface=mix(ground(track+.83,h),ground(track,h),smoothstep(0.,.17,track));
@@ -122,10 +153,12 @@ export const orbitalSky=`
     c=mix(c,stars,smoothstep(.004,.043,h));
     c+=vec3(.057,.18,.42)*exp(-abs(h)*54.);
     c+=vec3(.32,.62,1.)*exp(-abs(h-.004)*145.-abs(lon-1.15)*8.);
+    float sway=.025*sin(.049*clock);
+    c=body(c,d,-.876+sway,.154,.021,vec3(.52,.68,.86),clock*.012);
     c=body(c,d,-.402,.053,.0136,vec3(.36,.524,.74),clock*.009);
     c=body(c,d,-.334,.041,.0058,vec3(.438,.406,.372),clock*.003);
-    c=body(c,d,-1.942,.209,.039,vec3(.49,.63,.78),clock*.006);
-    c=body(c,d,-2.667,.136,.016,vec3(.67,.59,.46),clock*.009);
+    c=body(c,d,-1.942+sway,.209,.039,vec3(.49,.63,.78),clock*.006);
+    c=body(c,d,-2.667+sway*.72,.136,.016,vec3(.67,.59,.46),clock*.009);
     gl_FragColor=vec4(c,1.);
     #include <colorspace_fragment>
   }`

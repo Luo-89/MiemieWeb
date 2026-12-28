@@ -141,6 +141,26 @@ export function lightBars(parent,bars){
   lights.userData.ignoreHit=true
   return lights
 }
+// Reuse the batched quads and their existing spill. Each bar has four
+// vertices; adjust linear radiance without changing the shared material.
+export function indicator(bars,spill){
+  const rgb=bars.geometry.attributes.color.setUsage(T.DynamicDrawUsage)
+  const base=rgb.array.slice(),intensity=spill.material.opacity
+  const previous=new Float32Array(rgb.count/4).fill(1)
+  return levels=>{
+    let peak=0,changed=false
+    for(let i=0;i<previous.length;i++){
+      const value=typeof levels==='number'?levels:levels[i]
+      peak=Math.max(peak,value)
+      if(Math.abs(value-previous[i])<.004)continue
+      previous[i]=value
+      for(let k=i*12;k<i*12+12;k++)rgb.array[k]=base[k]*value
+      changed=true
+    }
+    if(changed)rgb.needsUpdate=true
+    spill.material.opacity=intensity*peak
+  }
+}
 export function lamp(parent,x,y,z,color,intensity,distance) {
   return place(parent,new T.PointLight(color,intensity,distance,1.6),x,y,z)
 }

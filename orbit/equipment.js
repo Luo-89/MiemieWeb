@@ -1,7 +1,7 @@
 import {range,shuffleBag,starts} from './rhythm.js'
 import {ease,trackingAxis,probeLimits as limits} from './actuators.js'
 import * as T from './vendor/three.module.min.js'
-import {group,mesh,box,ring,disk,glow,panelGlow,lightBars,metalAA,black,night,blue,ice,paint,texture,TAU} from './hardware.js'
+import {group,mesh,box,ring,disk,glow,panelGlow,lightBars,indicator,metalAA,black,night,blue,ice,paint,texture,TAU} from './hardware.js'
 import {consolidate} from './laboratory.js'
 
 const V=(...v)=>new T.Vector3(...v)
@@ -39,8 +39,8 @@ export function bolt(g,x,y,z){
   mesh(g,fastener,ti,x,y,z).rotation.x=Math.PI/2
 }
 function light(g,x,y,z,w,mat=ice,color=0x309fff){
-  lightBars(g,[[mat,w,.012,x,y,z+.004]])
-  panelGlow(g,x,y,z+.007,w*1.9,.083,color,.72)
+  const bars=lightBars(g,[[mat,w,.012,x,y,z+.004]])
+  return indicator(bars,panelGlow(g,x,y,z+.007,w*1.9,.083,color,.72))
 }
 export function drum(parent,x,y,z,r,length,material,angle=0){
   const hub=group(parent,x,y,z)
@@ -553,9 +553,10 @@ export function storageRack(hall,clock,schedule=starts()){
   box(rack,black,.792,.708,.054,0,1.943,.076,.022)
   box(rack,ti,.857,.143,.333,0,2.393,.018,.026)
   box(rack,dark,.865,.111,.086,0,2.398,.151,.013)
+  const headers=[]
   for(const [index,x] of [-.228,0,.228].entries()){
     cartridge(rack,x,[.91,.84,.965][index],index,clock)
-    light(rack,x,2.387,.196,.121)
+    headers.push(light(rack,x,2.387,.196,.121))
     box(rack,dark,.141,.046,.058,x,2.32,.121,.006)
   }
   box(rack,ti,w,.045,.328,0,1.563,.031,.011)
@@ -572,7 +573,7 @@ export function storageRack(hall,clock,schedule=starts()){
   })
   box(rack,dark,.444,.12,.043,-.147,1.44,.213,.021)
   mesh(rack,new T.PlaneGeometry(.381,.088),new T.MeshBasicMaterial({map:screenTexture}),-.146,1.44,.236)
-  light(rack,.266,1.445,.217,.071)
+  const coolant=light(rack,.266,1.445,.217,.071)
   // Chilled shelves and smoked double glazing.
   const fridge=group(rack,-.149,1.078,.098)
   box(fridge,shell,.469,.586,.189,0,0,.023,.021)
@@ -758,6 +759,7 @@ export function storageRack(hall,clock,schedule=starts()){
     const elapsed=T.MathUtils.clamp(time-8.76,0,extension)
     const t=time-elapsed,leg=Math.min(elapsed,extension-elapsed)
     const gate=ease(t,0,1.55)-ease(t,14.3,15.9)-ease(leg,.16,1.76)
+    coolant(.45+gate*.83)
     doors[0].position.y=.136-(index<3?.263*gate:0)
     doors[1].position.y=-.127+(index>=3?.263*gate:0)
     const dock=ease(t,.2,2.46)-ease(t,13.48,15.78)
@@ -798,6 +800,10 @@ export function storageRack(hall,clock,schedule=starts()){
     warmer.update(ease(leg,4.2,5.12),extension?ease(elapsed,4.2,extension-5.12):0)
   }
   function update(dt,idle,instant){
+    for(let i=0;i<headers.length;i++){
+      const phase=clock.value*(1.43+i*.13)-i*1.96
+      headers[i](.76+.24*Math.sin(phase))
+    }
     if(instant){
       if(cycle>=0){retry=true;wait=1.2}
       cycle=-1

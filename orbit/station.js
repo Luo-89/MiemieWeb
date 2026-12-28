@@ -61,7 +61,7 @@ export function build(scene,clock,profile,bpm,panels,earth,terrain,lighting){
   const baby=island(pod,clock,profile,bpm)
   const desk=group(scene,-2.637,1.12,-1.355)
   desk.rotation.y=.74
-  const telescope=consoleBay(desk)
+  const {telescope,updateLights}=consoleBay(desk)
   const album=display(desk,panels.album,.18,-.382,.105,-.413)
   const status=display(desk,panels.chart,.157,.309,.112,-.412)
   status.rotation.y=-.094
@@ -119,6 +119,7 @@ export function build(scene,clock,profile,bpm,panels,earth,terrain,lighting){
   let position=0
   const emit=servo(1.62)
   const idle=servo(.71)
+  let version=panels.album.version+panels.chart.version,read=0
   const support=arms.dock.getObjectByName('head-support')
   const atRack=servo(1.54),atCot=servo(1.68),working=servo(1.25)
   const tempo=range(),stagger=range()
@@ -163,7 +164,12 @@ export function build(scene,clock,profile,bpm,panels,earth,terrain,lighting){
     const rack=atRack(visit==='rack'?1:0,dt,instant)
     const task=working(milk.working?1:0,dt,instant)
     lighting(time,position,Math.max(rack*.7,task),atCot(visit==='cot'?1:0,dt,instant))
-    screens(dt,idle(current<0?1:0,dt,instant),instant,visit)
+    const transition=screens(dt,idle(current<0?1:0,dt,instant),instant,visit)
+    const revision=panels.album.version+panels.chart.version
+    read=revision===version?read*Math.exp(-dt*2.8):1
+    version=revision
+    updateLights(time,instant?0:Math.max(transition,read))
+    rover.userData.signal(time,dt)
     const [u,v]=cityUV[city]
     pointer.position.set((u-.5)*3.15,(.5-v)*3.15*.5625,.005)
     pointer.visible=current===5

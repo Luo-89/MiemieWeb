@@ -70,6 +70,7 @@ export async function start(report){
   report(4,'组装培养舱与舱内设备')
   await painted()
   earth.colorSpace=terrain.colorSpace=T.SRGBColorSpace
+  earth.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy())
   const clock={value:0,sky:{value:0}}
   const lighting=room(scene,clock,renderer)
   const panels=displays(images.image,$('video'))
@@ -180,20 +181,20 @@ export async function start(report){
   resize()
   addEventListener('resize',resize)
   function cameraPose(){
-    const a=phase()
+    const a=phase(),short=innerHeight<=520&&a>1
     if(current<0){
       const distance=compact.matches?6.84:Math.max(5.91,Math.min(6.54,10.49/a))
       return {pos:vec(0,1.684,distance),aim:vec(0,1.087,0),offset:0,zoom:compact.matches?1.08:1.31}
     }
-    if(current===rover)return parkedView??=roverPose(devices[rover],a)
-    if(current!==0)return exhibits[current].pose(a)
-    const dest=vec(0,1.18,0),distance=2.39*dolly
+    if(current===rover)return parkedView??=roverPose(devices[rover],a,short)
+    if(current!==0)return exhibits[current].pose(a,short)
+    const dest=vec(0,1.18,0),distance=(2.39+.11*(1-T.MathUtils.smoothstep(a,.6,1)))*dolly
     const elevation=.104+pitch
     const eye=vec(Math.sin(yaw)*Math.cos(elevation),Math.sin(elevation),Math.cos(yaw)*Math.cos(elevation)).multiplyScalar(distance).add(dest)
     const limit=Math.min(3.41,1.91+1.95*Math.max(0,Math.cos(yaw)))
     if(Math.abs(eye.x)>limit)eye.sub(dest).multiplyScalar(limit/Math.abs(eye.x)).add(dest)
     eye.y=T.MathUtils.clamp(eye.y,.46,2.68)
-    return {pos:eye,aim:dest,offset:.048,zoom:T.MathUtils.clamp(a*.94,.65,1.03)}
+    return {pos:eye,aim:dest,offset:short?.034:.048,zoom:T.MathUtils.clamp(a*1.024,.39,short?.95:1.03)}
   }
   function captureCamera(){
     previous.pos.copy(camera.position)
