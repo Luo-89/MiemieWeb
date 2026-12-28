@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js'
-import {place,group,mesh,box,ring,glow,night,black,nickel,steel,ice,blue,ink,gold,batch} from './hardware.js'
+import {place,group,mesh,box,ring,glow,panelGlow,lightBars,night,black,nickel,steel,ice,blue,ink,gold,batch} from './hardware.js'
 
 export function chamber(root,clock,bpm) {
   const ripple=new T.ShaderMaterial({
@@ -115,17 +115,18 @@ export function monitor(root,map) {
   box(frame,nickel,w+.172,h+.173,.109,0,0,.035,.051)
   box(frame,black,w+.141,h+.142,.103,0,0,.058,.046)
   mesh(frame,new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}),0,0,.112).name='display'
+  const bars=[]
   for(const s of [-1,1]){
     box(frame,steel,.102,h*.48,.266,s*(w/2+.11),0,-.034,.034)
-    box(frame,ice,.016,h*.29,.018,s*(w/2+.116),0,.1)
-    glow(frame,s*(w/2+.116),0,.112,.165,h*.69)
-    box(frame,blue,w*.28,.013,.022,s*w*.335,-h*.5-.04,.115)
+    bars.push([ice,.016,h*.29,s*(w/2+.116),0,.109])
+    panelGlow(frame,s*(w/2+.116),0,.112,.165,h*.69,0x329fff,.57)
+    bars.push([blue,w*.28,.013,s*w*.335,-h*.5-.04,.126])
     for(const k of [-1,1]){
-      box(frame,ice,.117,.013,.009,s*(w*.5-.045),k*(h*.5+.011),.118)
-      box(frame,ice,.013,.109,.009,s*(w*.5+.008),k*(h*.5-.04),.118)
+      bars.push([ice,.117,.013,s*(w*.5-.045),k*(h*.5+.011),.123])
+      bars.push([ice,.013,.109,s*(w*.5+.008),k*(h*.5-.04),.123])
     }
   }
-  for(let i=-2;i<=2;i++) box(frame,i===0?gold:ink,.036,.016,.015,.062*i,-h*.5-.04,.117)
-  batch(root)
+  for(let i=-2;i<=2;i++)bars.push([i===0?gold:ink,.036,.016,.062*i,-h*.5-.04,.125])
+  lightBars(frame,bars)
 }
 

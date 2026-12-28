@@ -1,7 +1,7 @@
 import {range,shuffleBag,starts} from './rhythm.js'
 import {ease,trackingAxis,probeLimits as limits} from './actuators.js'
 import * as T from './vendor/three.module.min.js'
-import {group,mesh,box,ring,disk,glow,black,night,blue,ice,paint,texture,TAU} from './hardware.js'
+import {group,mesh,box,ring,disk,glow,panelGlow,lightBars,metalAA,black,night,blue,ice,paint,texture,TAU} from './hardware.js'
 import {consolidate} from './laboratory.js'
 
 const V=(...v)=>new T.Vector3(...v)
@@ -13,16 +13,17 @@ export function satin(color,roughness,metalness,shine){
     shader.fragmentShader='uniform float stripGain;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 eye = normalize(vViewPosition);
       vec3 rr = inverseTransformDirection(reflect(-eye,normal),viewMatrix);
-      // Filter intense point returns separately from the diffuse coating.
       vec3 spec=reflectedLight.directSpecular;
-      outgoingLight+=spec/(1.+spec*1.74)-spec;
+      reflectedLight.directSpecular=spec/(1.+spec*1.74);
+      outgoingLight+=reflectedLight.directSpecular-spec;
+      ${metalAA}
       float a = atan(rr.x,rr.z);
       vec3 key = vec3(1.,.84,.69)*exp(-pow(abs((a-.24)*7.),2.));
       key+=vec3(.38,.62,1.)*exp(-pow(abs((a+.96)*5.),2.));
       key+=vec3(.61,.76,1.)*exp(-pow(abs((a-1.87)*12.),2.));
-      float cone=clamp(length(fwidth(rr)),0.,1.);
       float rail=exp(-pow(abs((rr.y-.56)*10.),2.));
-      outgoingLight+=stripGain*(key*(1.-.86*abs(rr.y))+.37*vec3(.89,.94,1.)*rail)*(1.-.52*cone);
+      vec3 strips=key*(1.-.86*abs(rr.y))+.37*vec3(.89,.94,1.)*rail;
+      outgoingLight+=stripGain*mix(vec3(.048,.067,.096),strips,resolved);
       outgoingLight+=stripGain*vec3(.082,.147,.268)*pow(1.-clamp(dot(eye,normal),0.,1.),3.);
       #include <opaque_fragment>`)
   }
@@ -38,8 +39,8 @@ export function bolt(g,x,y,z){
   mesh(g,fastener,ti,x,y,z).rotation.x=Math.PI/2
 }
 function light(g,x,y,z,w,mat=ice,color=0x309fff){
-  box(g,mat,w,.012,.008,x,y,z)
-  glow(g,x,y,z+.007,w*1.9,.083,color,.85)
+  lightBars(g,[[mat,w,.012,x,y,z+.004]])
+  panelGlow(g,x,y,z+.007,w*1.9,.083,color,.72)
 }
 export function drum(parent,x,y,z,r,length,material,angle=0){
   const hub=group(parent,x,y,z)
@@ -230,7 +231,7 @@ export function surveillance(g,schedule){
     mesh(socket,new T.SphereGeometry(.032,40,22),glass,0,.008,0).scale.y=.486
     disk(socket,ember,.0064,.024,.0017)
     disk(socket,redPin,.0033,.025,.001)
-    glow(head,side*.061,0,.167,.094,.092,0xff3217,.139)
+    panelGlow(head,side*.061,0,.167,.094,.092,0xff3217,.139)
     const flank=group(head,side*.14,0,.011)
     flank.rotation.y=side*Math.PI/2
     box(flank,ti,.139,.044,.007,0,0,0,.003)
@@ -444,7 +445,8 @@ const jacket=new T.ShaderMaterial({
       vec3 normal=normalize(n),ray=normalize(v);
       float d=abs(dot(normal,ray));
       vec3 r=reflect(-ray,normal);
-      float key=exp(-pow(abs(r.x-.74)*19.,2.))*(.2+.8*st.y);
+      float width=19.*inversesqrt(1.+72.*pow(fwidth(r.x),2.));
+      float key=exp(-pow(abs(r.x-.74)*width,2.))*(.2+.8*st.y)*(width/19.);
       float edge=pow(1.-d,2.);
       gl_FragColor=vec4(vec3(.37,.69,1.)*(.36+.63*key),.045+.48*edge+.46*key);
     }`
@@ -471,6 +473,12 @@ function solution(clock,id){
     }`
   })
 }
+// The fine graduation marks are one mip-filtered print on each vial.
+const marks=texture(64,512,c=>{
+  c.fillStyle='#b0dfff'
+  for(let j=0;j<8;j++)c.fillRect(j%3?18:8,30+64*(7-j),j%3?28:48,4.5)
+})
+const scaleMarks=new T.MeshBasicMaterial({map:marks,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
 function cartridge(frame,x,level,id,clock){
   const g=group(frame,x,1.944,.153)
   box(g,dark,.18,.714,.073,0,0,-.099,.024)
@@ -493,9 +501,7 @@ function cartridge(frame,x,level,id,clock){
   ring(g,blueLight,.065,h-.137,.0015)
   disk(g,blueLight,.068,-.137,.005)
   glow(g,0,-.124,.068,.178,.115,0x139bff,.92)
-  for(let j=0;j<8;j++){
-    box(g,ice,j%3?.012:.021,.0018,.002,-.039,.028*j-.102,.068)
-  }
+  mesh(g,new T.PlaneGeometry(.028,.224),scaleMarks,-.039,-.004,.068).renderOrder=6
   box(g,ti,.169,.147,.154,0,-.276,-.011,.025)
   box(g,dark,.151,.122,.039,0,-.271,.055,.017)
   light(g,0,-.26,.077,.029,blueLight)
@@ -579,7 +585,7 @@ export function storageRack(hall,clock,schedule=starts()){
   for(const y of [-.25,.008,.26]){
     box(fridge,ti,.434,.018,.197,0,y,.154,.006)
     box(fridge,shell,.427,.009,.009,0,y+.003,.255,.003)
-    glow(fridge,0,y-.006,.255,.401,.075,0x77ccff,.47)
+    panelGlow(fridge,0,y-.006,.261,.401,.075,0x77ccff,.47)
   }
   const pane=new T.MeshPhysicalMaterial({color:0x5585ad,roughness:.16,transparent:true,opacity:.156,metalness:.35,depthWrite:false})
   for(const x of [-.222,.222])box(fridge,ti,.019,.569,.118,x,0,.201,.006)
@@ -620,7 +626,7 @@ export function storageRack(hall,clock,schedule=starts()){
       box(door,ti,.409,.018,.016,0,s*.119,0,.004)
       box(door,bright,.009,.234,.012,.201*s,0,0,.003)
     }
-    box(door,blueLight,.076,.003,.002,0,row?-.119:.119,.009,.001)
+    lightBars(door,[[blueLight,.076,.003,0,row?-.119:.119,.010]])
     return door
   })
   const slide=group(rail)

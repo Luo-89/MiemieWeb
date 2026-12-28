@@ -1,7 +1,7 @@
 import {exterior,orbitalSky} from './exterior.js'
 import {ease} from './actuators.js'
 import * as T from './vendor/three.module.min.js'
-import {group,mesh,box,ring,disk,repeat,glow,black,steel,nickel,night,blue,ice} from './hardware.js'
+import {group,mesh,box,ring,disk,repeat,glow,panelGlow,black,steel,night,blue,ice} from './hardware.js'
 import {consolidate} from './laboratory.js'
 import {satin,bolt} from './equipment.js'
 import {transferWall,insignia} from './transfer.js'
@@ -264,21 +264,45 @@ function bulkhead(g,w,type){
     bolt(rib,0,y,.13)
   }
   box(rib,blue,.012,.173,.019,0,.841,.1)
-  glow(rib,0,.84,.116,.084,.348,0x3488ff,.44)
+  panelGlow(rib,0,.84,.116,.084,.348,0x3488ff,.44)
 }
 
+// The 420 grooves are less than a millimetre deep. Resolve the rib
+// coverage on one physical annulus instead of stacking coplanar meshes.
 function trench(g){
-  const r=1.517
-  const bed=mesh(g,new T.RingGeometry(r-.04,r+.04,192),shadow,0,.003,0)
-  bed.rotation.x=-Math.PI/2
-  for(const s of [-1,1]){
-    ring(g,black,r+s*.043,.001,.009)
-    ring(g,titanium,r+s*.042,.007,.0054)
-    ring(g,nickel,r+s*.051,.005,.0023)
-  }
-  repeat(g,420,(f,i)=>{
-    box(f,i%15===0?steel:gunmetal,i%15===0?.016:.006,.008,.073,0,.006,r)
+  const material=new T.ShaderMaterial({
+    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
+    vertexShader:`varying vec2 tread;
+      void main(){
+        tread=position.xy;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`varying vec2 tread;
+      float stripe(float phase,float duty,float width){
+        float dist=abs(fract(phase+.5)-.5);
+        float a=min(.32,width*.5);
+        float coverage=1.-smoothstep(duty*.5-a,duty*.5+a,dist);
+        return mix(coverage,duty,smoothstep(.27,.93,width));
+      }
+      void main(){
+        float r=length(tread),d=abs(r-1.517);
+        float pixel=max(.00035,fwidth(r)*.52);
+        float ticks=atan(tread.x,tread.y)*66.845076;
+        // Tangent derivatives remain continuous across the polar seam.
+        vec2 tangent=vec2(tread.y,-tread.x)*(66.845076/dot(tread,tread));
+        float stepSize=max(.002,abs(dot(tangent,dFdx(tread)))+abs(dot(tangent,dFdy(tread))));
+        float ribs=stripe(ticks,.265,stepSize);
+        float index=stripe(ticks/15.,.047,stepSize/15.);
+        vec3 base=vec3(.003,.006,.011)+ribs*vec3(.009,.012,.017)+index*vec3(.019,.023,.029);
+        float channel=smoothstep(.036-pixel,.038+pixel,d);
+        float trim=1.-smoothstep(.002-pixel,.002+pixel,abs(d-.049));
+        float rim=1.-smoothstep(.003-pixel,.004+pixel,abs(d-.042));
+        vec3 edge=vec3(.006,.011,.018)+vec3(.026,.036,.053)*rim+vec3(.079,.098,.133)*trim;
+        gl_FragColor=vec4(mix(base,edge,channel),1.);
+        #include <colorspace_fragment>
+      }`
   })
+  mesh(g,new T.RingGeometry(1.464,1.570,320),material,0,.0007,0).rotation.x=-Math.PI/2
 }
 export function structure(hall,earth,clock){
   const shell=group(hall)
@@ -326,9 +350,7 @@ export function structure(hall,earth,clock){
     }
   })
   // Recess the grate below the wheel track, leaving the machined face flush.
-  const grille=group(shell)
-  grille.scale.y=.072
-  trench(grille)
+  trench(shell)
   consolidate(shell)
   // The normal entry camera sees through this wall. Interior viewpoints
   // need the inward face behind the pressure lock.

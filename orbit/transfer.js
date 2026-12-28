@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js'
-import {box,group,mesh,texture,glow,panelGlow,paint,ice,blue,black,night,steel,nickel,TAU} from './hardware.js'
+import {box,group,mesh,texture,panelGlow,paint,ice,blue,black,night,steel,nickel,TAU} from './hardware.js'
 import {bolt,satin} from './equipment.js'
 import {lookout} from './lookout.js'
 import {projectedTree} from './canopy.js'
@@ -90,9 +90,9 @@ function activity(clock){
   let channel=0
   m.onBeforeCompile=s=>{
     s.uniforms.elapsed=clock
-    s.vertexShader='varying float slot;\n'+s.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\nslot=uv.x;')
-    s.fragmentShader='uniform float elapsed; varying float slot;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+    s.vertexShader='varying float slot; varying vec2 lampUV;\n'+s.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nslot=floor(uv.x);lampUV=vec2(fract(uv.x)*2.-1.,uv.y-.5);')
+    s.fragmentShader='uniform float elapsed; varying float slot; varying vec2 lampUV;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
       float seed=fract(sin(slot*.364+1.13)*241.13);
       float t=elapsed*(1.3+seed*1.6)+seed*48.;
       float cycle=floor(t);
@@ -100,16 +100,19 @@ function activity(clock){
       float pulse=smoothstep(0.,.19,fract(t))*(1.-smoothstep(.53,.96,fract(t)));
       outgoingLight=mix(vec3(.03,.098,.145),seed>.73?vec3(.19,1.26,.91):vec3(.18,.66,1.8),
         activeDrive*pulse);
+      vec2 aa=max(.002*vec2(1.),fwidth(lampUV)*.51);
+      vec2 core=1.-smoothstep(vec2(.30)-aa,vec2(.30)+aa,abs(lampUV));
+      outgoingLight=mix(vec3(.005,.011,.022),outgoingLight,core.x*core.y);
       #include <opaque_fragment>`)
   }
   // Give every vertex on the same lamp an identical channel. Sampling
   // quantised world positions would split a lamp across clock phases.
   return (g,w,h,x,y,z)=>{
-    const geo=new T.BoxGeometry(w,h,.012)
+    const geo=new T.PlaneGeometry(w/.6,h/.6)
     const uv=geo.attributes.uv
     channel++
-    for(let i=0;i<uv.count;i++)uv.setX(i,channel)
-    mesh(g,geo,m,x,y,z)
+    for(let i=0;i<uv.count;i++)uv.setX(i,channel+.25+.5*uv.getX(i))
+    mesh(g,geo,m,x,y,z+.006)
   }
 }
 function octagon(w,h,k){
@@ -206,7 +209,7 @@ function hatch(parent){
     for(const y of [-.245,.405]){
       box(g,seal,.05,.326,.018,side*.963,y,.13,.005)
       box(g,ice,.017,.288,.012,side*.963,y,.144)
-      glow(g,side*.963,y,.155,.096,.54,0x408aff,.49)
+      panelGlow(g,side*.963,y,.155,.096,.54,0x408aff,.49)
     }
     for(const y of [-1,1]){
       const corner=group(g,.842*side,.462*2.24*y,.126)
@@ -230,7 +233,7 @@ function hatch(parent){
   box(g,frame,.96,.159,.128,0,1.187,.112,.018)
   box(g,seal,.85,.092,.05,0,1.183,.168,.012)
   box(g,frost,.751,.028,.014,0,1.177,.198)
-  glow(g,0,1.165,.215,1.43,.23,0x8bcaff,.58)
+  panelGlow(g,0,1.165,.215,1.43,.23,0x8bcaff,.58)
   for(const s of [-1,1]){
     const rail=group(g,1.198*s,.04,.02)
     box(rail,steel,.093,2.39,.082,0,0,0,.012)
@@ -336,11 +339,11 @@ function bayLight(g,w){
   box(g,frame,w,.092,.181,0,2.56,.079,.017)
   box(g,black,w-.081,.053,.038,0,2.553,.163,.009)
   box(g,ice,w*.63,.019,.009,0,2.545,.186)
-  glow(g,0,2.529,.195,w*1.2,.215,0x6caeff,.54)
+  panelGlow(g,0,2.529,.195,w*1.2,.215,0x6caeff,.54)
   box(g,black,w,.09,.186,0,.187,.085,.014)
   for(const s of [-1,1]){
     box(g,blue,.16,.012,.007,w*.354*s,.18,.181)
-    glow(g,w*.354*s,.18,.19,.329,.059,0x4297ff,.67)
+    panelGlow(g,w*.354*s,.18,.19,.329,.059,0x4297ff,.67)
   }
 }
 export function transferWall(entry,clock,vent,serviceBay,earth){

@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js'
 import {roverScale} from './driving.js'
-import {group,mesh,box,disk,ring,black,night,steel,blue,ice,glow,panelGlow,paint,texture,TAU} from './hardware.js'
+import {group,mesh,box,disk,ring,black,night,steel,blue,ice,panelGlow,lightBars,paint,texture,TAU} from './hardware.js'
 import {consolidate} from './laboratory.js'
 import {bolt,drum,strut} from './equipment.js'
 
@@ -32,8 +32,10 @@ function finish(color,roughness,metalness,gain,mobile=false){
       float reflection=band((P.x-2.274+.307*(P.z-.208))*9.2);
       vec3 highlight=key*(1.05*reflection*band((P.z-.302)*3.9)+.29*band(length(P.xz-vec2(2.36,.064))*4.));
       highlight+=fill*(.042+.27*band((P.x-2.026)*17.)+.32*hatch+.18*cold);
-      vec3 localCards=mix(cards,highlight,top);
-      vec3 response=.654*outgoingLight/(1.+.36*outgoingLight)+gain*.918*localCards;
+      vec3 slope=fwidth(n);
+      float resolved=1./(1.+42.*dot(slope,slope));
+      vec3 localCards=mix(mix(vec3(.065,.079,.102),cards,resolved),highlight,top);
+      vec3 response=.654*outgoingLight/(1.+(.36+3.*(1.-resolved))*outgoingLight)+gain*.918*localCards;
       vec2 grainUV=part.xy+vec2(.42,.17)*part.z;
       #else
       // Integrate the narrow light cards over the reflected pixel cone.
@@ -81,7 +83,7 @@ function turn(g,m,points){
   return mesh(g,new T.LatheGeometry(points.map(([r,y])=>new T.Vector2(r,y)),112),m)
 }
 function leds(g,x,y,z,n,step=.023){
-  for(let i=0;i<n;i++)box(g,i%4===0?pin:azure,.013,.007,.004,x+(i-(n-1)/2)*step,y,z)
+  lightBars(g,Array.from({length:n},(_,i)=>[i%4===0?pin:azure,.013,.007,x+(i-(n-1)/2)*step,y,z+.002]))
   panelGlow(g,x,y,z+.003,n*step*1.75,.064,0x1c91ff,.69)
 }
 function cabinet(g){
@@ -329,9 +331,8 @@ export function serviceDisc(scene){
   }
   box(g,gun,.167,.048,.016,0,.126,.381,.008)
   box(g,black,.151,.035,.012,0,.126,.389,.006)
-  box(g,azure,.115,.014,.005,0,.126,.396,.002)
-  box(g,pin,.095,.006,.006,0,.126,.399,.002)
-  glow(g,0,.127,.41,.269,.067,0x098aff,.55)
+  lightBars(g,[[azure,.115,.014,0,.126,.398],[pin,.095,.006,0,.126,.402]])
+  panelGlow(g,0,.127,.405,.269,.067,0x098aff,.55)
   consolidate(g)
   g.add(...wheels)
   g.scale.setScalar(roverScale)

@@ -87,15 +87,20 @@ const contactLight=`
     float illumination(vec3 n){
       float blocked=0.,total=.001;
       for(int i=0;i<8;i++){
-        float weight=max(dot(n,toward[i]),0.);
+        float weight=dot(n,toward[i]);
+        if(weight<=0.)continue;
         vec3 ndc=(lightVP[i]*vec4(P+n*.005,1.)).xyz*.5+.5;
         vec2 uv=(ndc.xy+vec2(float(i%4),float(i/4)))*vec2(.25,.5);
         float bias=.00093+.0007*(1.-weight);
         vec3 sampleAt=vec3(uv,ndc.z-bias);
         vec3 offset=vec3(.00061,.00121,0.);
-        float coverage=texture(shadows,sampleAt+offset.xzz)+texture(shadows,sampleAt-offset.xzz)
-                      +texture(shadows,sampleAt+offset.zyz)+texture(shadows,sampleAt-offset.zyz);
-        blocked+=weight*(1.-.25*coverage);
+        // The rough floor already integrates a wide kernel. Keep the
+        // four-tap shadow for the direct view only. The atlas has one level.
+        float coverage;
+        if(cameraPosition.y<0.)coverage=textureLod(shadows,sampleAt,0.);
+        else coverage=.25*(textureLod(shadows,sampleAt+offset.xzz,0.)+textureLod(shadows,sampleAt-offset.xzz,0.)
+                         +textureLod(shadows,sampleAt+offset.zyz,0.)+textureLod(shadows,sampleAt-offset.zyz,0.));
+        blocked+=weight*(1.-coverage);
         total+=weight;
       }
       return 1.-.74*blocked/total;
@@ -285,7 +290,11 @@ export function finish(color,polish,ceramic=0){
       cards+=warm*1.24*deck*axial*bell((abs(q.x)-.544)*13.);
       float collar=bell((P.y-.737)*11.)+bell((P.y-1.628)*9.);
       cards+=warm*1.24*bell((u-.05)*6.6)*collar;
-      vec3 env=probe(r,2.21+1.69*(1.31-polish));
+      // Average the strip lights over tightly curved collars and fittings.
+      vec3 cone=fwidth(n);
+      float sharp=1./(1.+32.*dot(cone,cone));
+      cards=mix(vec3(.26,.29,.35)*(.7+.3*axial),cards,sharp);
+      vec3 env=probe(r,2.21+1.69*(1.31-polish)+1.4*(1.-sharp));
       vec3 c=tint*(.04+.076*key+.068*fill+env*.94);
       float roll=.5+.5*dot(n,normalize(vec3(-.16,.79,.53)));
       c+=cards*(tint*.82+.018)*polish*(.64+.36*roll);
@@ -447,8 +456,12 @@ export function lens(renderer,supersample=1){
       float shade=0.;
       vec2 v=vec2(.9848,.17365);
       float scale=clamp(4.6/center,.52,2.4);
-      for(int i=0;i<7;i++){
-        float radius=2.8+float(i*i)*.684;
+      // Keep the same shadow radius on touch GPUs using five pairs of
+      // depth taps. Spend the saved bandwidth on resolving silhouette steps.
+      const int pairs=SINGLE_SAMPLE==1?5:7;
+      for(int i=0;i<pairs;i++){
+        float t=float(i)*(6./float(pairs-1));
+        float radius=2.8+t*t*.684;
         vec2 delta=v*radius*scale*pixelStep;
         float reach=radius*.012;
         vec2 dz=(center-vec2(distanceToLens(st+delta),distanceToLens(st-delta)))/reach;
@@ -456,7 +469,7 @@ export function lens(renderer,supersample=1){
         shade+=max(0.,d.x+d.y-.039);
         v=mat2(.362,.932,-.932,.362)*v;
       }
-      return 1.-min(.5,shade*.096);
+      return 1.-min(.5,shade*(.672/float(pairs)));
     }
     vec3 radiance(vec2 uv,float lod){
       vec3 rgb=textureLod(sceneLight,uv,lod).rgb;
@@ -487,14 +500,18 @@ export function lens(renderer,supersample=1){
         // touch GPUs. Keep flat fields and narrow isolated marks sharp.
         const vec3 luma=vec3(.25,.63,.12);
         float edge=dot(abs(x-around),luma);
-        c=mix(c,around,.27*smoothstep(.013,.096,edge));
+        c=mix(c,around,.24*smoothstep(.013,.096,edge));
         vec2 tangent=vec2(dot(north-south,luma),dot(west-east,luma));
         float slope=max(abs(tangent.x),abs(tangent.y));
         if(slope>.015){
-          vec2 span=.98*texel*tangent/slope;
+          // Bias the search toward the long axis of a stair step. A
+          // straight edge then sees only its own colour on either side.
+          vec2 axis=tangent/slope;
+          vec2 span=1.31*texel*axis*abs(axis);
           vec3 line=.5*(radiance(st+span,BASE_LOD)+radiance(st-span,BASE_LOD));
           float strength=smoothstep(.015,.082,slope)*smoothstep(.002,.025,edge);
-          c=mix(c,clamp(line,min(x,around),max(x,around)),.53*strength);
+          vec3 limit=1.43*(around-x);
+          c=mix(c,x+clamp(line-x,min(limit,vec3(0.)),max(limit,vec3(0.))),.61*strength);
         }
       #endif
       c=mix(c,radiance(st,1.12+BASE_LOD),.059);

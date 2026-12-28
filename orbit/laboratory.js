@@ -1,7 +1,7 @@
 import {ease} from './actuators.js'
 import {telemetry} from './motion.js'
 import * as T from './vendor/three.module.min.js'
-import {group,mesh,box,ring,disk,repeat,texture,glow,black,ice,blue,TAU} from './hardware.js'
+import {group,mesh,box,ring,disk,repeat,texture,glow,panelGlow,touchGeometry,black,ice,blue,TAU} from './hardware.js'
 import {chamber} from './devices.js'
 import {infant} from './infant.js'
 
@@ -95,7 +95,7 @@ function pedestal(root){
       box(g,carbon,.193,.042,.138,0,y,.997,.014)
       box(g,chrome,.15,.024,.012,0,y,1.064,.006)
       box(g,ice,.118,.01,.012,0,y,1.072,.003)
-      glow(g,0,y,1.086,.26,.063,0x499eff,.82)
+      panelGlow(g,0,y,1.086,.26,.063,0x499eff,.82)
     }
     for(let j=0;j<2;j++){
       const line=group(g)
@@ -341,7 +341,7 @@ function plumbing(root,clock){
     path.add(new T.LineCurve3(tail,end.clone().addScaledVector(axis,.036)))
     // Store the local path direction for anisotropic highlights. The sheath
     // has a continuous ridged profile, so the ribs cannot lift off at bends.
-    const count=power?360:152,radial=32
+    const count=power?360:touchGeometry?96:152,radial=touchGeometry?24:32
     const jacket=new T.TubeGeometry(path,count,r,radial)
     const axisData=[],pos=jacket.attributes.position,norm=jacket.attributes.normal
     for(let k=0;k<=count;k++){
@@ -459,9 +459,18 @@ function signal(i,floating){
 
 // Map a rounded slab onto the cone so even the glass edge follows the slope.
 function tile(root,m,arc,depth,lift){
-  const g=new T.PlaneGeometry(1,1,80,36),p=g.attributes.position
+  // The middle of the cone is straight along the radius. Spend the rows
+  // at its rounded corners, retaining the same UVs and screen resolution.
+  const g=touchGeometry?new T.PlaneGeometry(1,1,arc>.5?64:32,12):new T.PlaneGeometry(1,1,80,36)
+  const p=g.attributes.position
   for(let i=0;i<p.count;i++){
-    const y=p.getY(i)*depth, r=.963-y
+    let y=p.getY(i)*depth
+    if(touchGeometry){
+      const t=Math.abs(p.getY(i))*2
+      y=Math.sign(y)*((depth*.5-.022)*Math.min(1,2*t)+.022*Math.max(0,2*t-1))
+      g.attributes.uv.setY(i,.5+y/depth)
+    }
+    const r=.963-y
     const a=Math.max(0,Math.abs(y)-depth/2+.022)
     const u=p.getX(i)*(arc-2*(.022-Math.sqrt(Math.max(0,.022**2-a*a))))
     p.setXYZ(i,Math.sin(u)*r,.703+(1.144-r)*.151+lift,Math.cos(u)*r)
