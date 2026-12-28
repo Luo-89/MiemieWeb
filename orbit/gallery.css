@@ -46,9 +46,34 @@ p{margin:0;color:#c3dcee;font-size:14px;line-height:1.8}
 #controls button{font-size:14px;min-height:37px}
 #controls input{pointer-events:auto;width:min(15vw,164px);accent-color:#7edfff}
 .switch{display:flex;align-items:center;gap:13px;position:absolute;right:3.5vw;bottom:5vh;font:14px "Segoe UI";font-variant-numeric:tabular-nums}
-#loading{display:grid;place-content:center;justify-items:center;gap:18px;background:#020914;z-index:4}
-#loading img{width:60px}
-#loading a{color:#8cddff;font-size:13px}
+#loading{
+  display:grid;place-content:center;justify-items:center;grid-template-columns:min(76vw,340px);
+  gap:14px;background:radial-gradient(ellipse at 50% 40%,#0c2945 0,#041125 37%,#020711 78%);
+  z-index:4;transition:opacity .3s
+}
+#loading.ready{opacity:0;pointer-events:none}
+#loading h2{font-size:clamp(17px,4vw,21px);font-weight:500;letter-spacing:.18em;margin:4px 0 14px}
+#loading nav{display:flex;gap:24px}
+#loading a{display:grid;align-items:center;min-height:44px;color:#94c7e1;text-decoration:none;font-size:13px}
+#loading a:hover,#loading #retry{color:#e2fbff}
+.orbitMark{width:clamp(84px,19dvh,152px);height:auto;stroke:#91d9ff;filter:drop-shadow(0 0 8px #34aaff55)}
+.orbitMark :is(.satellite,.sweep,.sun){transform-box:view-box;transform-origin:64px 64px}
+.orbitMark .satellite,.orbitMark .sweep{animation:revolve 3s linear infinite}
+.orbitMark .sweep{animation-duration:8s;animation-direction:reverse}
+.orbitMark .sun{animation:beat 1.55s ease-in-out infinite}
+@keyframes revolve{to{transform:rotate(360deg)}}
+@keyframes beat{50%{transform:scale(.83);opacity:.72}}
+.meter{width:100%;height:4px;background:#193956;position:relative;border-radius:3px;overflow:hidden}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,#2787e7,#88edff);transform:scaleX(.125);transform-origin:left;transition:transform .35s}
+.meter:after{content:"";position:absolute;inset:0;width:38%;background:linear-gradient(90deg,transparent,#e8ffffbb,transparent);animation:scanBar 1.6s linear infinite}
+@keyframes scanBar{from{transform:translateX(-101%)}to{transform:translateX(265%)}}
+.loadState{display:flex;gap:8px;justify-content:space-between;width:100%;font-size:13px;color:#aed3ea}
+.loadState output{font:14px Consolas,monospace;color:#98e6ff}
+#loading.failed :is(.meter,output){display:none}
+#loading.failed .loadState{justify-content:center}
+#loading.failed *{animation:none}
+@media(max-height:400px){#loading{gap:8px}.orbitMark{width:76px}#loading h2{margin:0 0 8px}}
+@media(prefers-reduced-motion:reduce){#loading *,#loading .meter:after{animation:none;transition:none}}
 @media(max-aspect-ratio:6/5),(max-width:760px){
   .hint,.bar{display:none}
   header{gap:7px;inset-inline:5vw;top:max(20px,env(safe-area-inset-top))}

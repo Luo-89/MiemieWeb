@@ -49,12 +49,12 @@ export function chamber(root,clock,bpm) {
         uniform float clock;
         float bell(float x){return exp(-x*x);}
         void main(){
-          float d=abs(dot(normalize(n),normalize(v)));
-          float y=st.y;
+          float d=clamp(abs(dot(normalize(n),normalize(v))),0.,1.);
+          float y=clamp(st.y,0.,1.);
           float cap=pow(abs(2.*y-1.),9.);
           vec3 N=normalize(n),V=normalize(v);
           vec3 worldR=inverseTransformDirection(reflect(-V,N),viewMatrix);
-          float u=dot(N,normalize(vec3(V.z,0.,-V.x)));
+          float u=dot(N,vec3(V.z,0.,-V.x))/max(length(V.xz),.00001);
           float ray=.68+.18*sin(34.*u+clock*.56)+.12*sin(67.*u-clock*.33);
           vec3 c=vec3(.0);
           ${back?`
@@ -73,7 +73,7 @@ export function chamber(root,clock,bpm) {
             c+=vec3(.17,.55,.97)*.06*ray*pow(y,4.);
             c+=vec3(.49,.77,1.)*(.41*bell((abs(u)-.87)*53.)*bell((y-.936)*14.)+.53*bell((abs(u)-.96)*82.));
           `}
-          gl_FragColor=vec4(pow(c,vec3(1.95)),${back?'.83':'1.'});
+          gl_FragColor=vec4(pow(max(c,vec3(0.)),vec3(1.95)),${back?'.83':'1.'});
         }`
     })
     mesh(root,glass,glassMat,0,2.595,0).renderOrder=back?2:7

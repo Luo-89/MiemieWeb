@@ -58,7 +58,9 @@ const button=(parent,label,fn)=>{
 }
 const vec=(...p)=>new T.Vector3(...p)
 const load=src=>new T.TextureLoader().loadAsync(src)
-async function start(){
+// Let the browser paint a phase before the next synchronous WebGL job.
+const painted=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+export async function start(report){
   // A previously cached entry page may predate the pilot controls.
   if(!$('#joystick')||!$('#driver')||!$('#armReadout')||!$('#walk')){
     const url=new URL(location.href)
@@ -70,20 +72,36 @@ async function start(){
     throw new Error('展厅页面与控制脚本版本不一致，请按 Ctrl + F5 重新加载')
   }
   musicPlayer(MiePreview.volumeLevel(profile.musicVolume))
+  report(2,'连接舱内系统')
+  await painted()
   const renderer=new T.WebGLRenderer({canvas:view,antialias:false,powerPreference:'high-performance'})
   const expose=lens(renderer)
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(42.8,1,.051,80)
   scene.background=new T.Color(0x030916)
-  const [earth,images,terrain]=await Promise.all([load('./earth.png'),load('./memories.png'),atlas()])
+  const assets=[load('./earth.png'),load('./memories.png'),atlas()]
+  let received=0
+  report(3,'载入舷窗、相册与地形 · 0/3')
+  const [earth,images,terrain]=await Promise.all(assets.map(task=>task.then(asset=>{
+    report(3,'载入舷窗、相册与地形 · '+(++received)+'/3')
+    return asset
+  })))
+  report(4,'组装培养舱与舱内设备')
+  await painted()
   earth.colorSpace=terrain.colorSpace=T.SRGBColorSpace
   const clock={value:0,sky:{value:0}}
-  const lighting=room(scene,clock)
+  const lighting=room(scene,clock,renderer)
   const panels=displays(images.image,video)
   const {hall,devices,animate,milk,arms,patrolState}=build(scene,clock,profile,bpm,panels,earth,terrain,lighting)
+  report(5,'校准机械臂与巡航路径')
+  await painted()
   batch(hall)
   devices.forEach(batch)
   animate(0,view.height,0,-1,0,true,0)
+  report(6,'计算玻璃反射与舱内光影')
+  await painted()
   lightStation(renderer,scene,devices[0],devices[4])
+  report(7,'绘制首帧画面')
+  await painted()
   let current=-1,yaw=0,turn=0,pitch=0,photo=0,metric=0,moment=0,city=0,dolly=1
   let ride=0,paused=false,optIn=false,cut=null
   const walker=navigator3d()
@@ -147,7 +165,7 @@ async function start(){
     return list
   })
   homeState()
-  let visit=0,localFile,origin,animating=false
+  let visit=0,localFile,origin
   const previous={pos:vec(),aim:vec(),offset:0,zoom:1}
   const aim=vec()
   let offset=0,elapsed=0,tourTime=0,last,progress=1
@@ -493,30 +511,40 @@ async function start(){
     return idx
   }
   const touches=new Map()
-  let pinch
+  let pinch,ignoreTapUntil=0
+  function cancelTouch(){
+    origin=pinch=null
+    touches.clear()
+  }
+  window.addEventListener('blur',cancelTouch)
+  document.addEventListener('visibilitychange',cancelTouch)
+  view.oncontextmenu=e=>e.preventDefault()
   function spread(){
     const [a,b]=touches.values()
     return Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))
   }
   view.onpointerdown=e=>{
     if(ride||cut||showing)return
-    if(current<=0&&e.pointerType==='touch'){
+    const touch=e.pointerType==='touch'
+    if(touch){
       touches.set(e.pointerId,{x:e.clientX,y:e.clientY})
-      if(touches.size===2){
+      if(touches.size>1){
         origin=null
+        view.setPointerCapture(e.pointerId)
+        if(current>0||touches.size!==2)return
         if(auto)tour(false)
         if(current<0)walk()
         pinch={start:spread(),distance:walking?walker.target:desiredDolly}
-        view.setPointerCapture(e.pointerId)
+        return
       }
     }
     // The first finger may already be holding the movement pad.
-    if(e.pointerType==='touch'&&touches.size>1)return
-    if((!e.isPrimary&&!(walking&&e.pointerType==='touch'))||e.button!==0)return
+    if((!e.isPrimary&&!(walking&&touch))||e.button!==0)return
     view.setPointerCapture(e.pointerId)
     aimRay(e)
     const spin=current===0&&detail===0&&!e.shiftKey&&ray.ray.distanceToPoint(stations[0].point)<.228
-    origin={x:e.clientX,y:e.clientY,yaw,turn,pitch,spin,moved:false,id:e.pointerId}
+    origin={x:e.clientX,y:e.clientY,yaw,turn,pitch,spin,moved:false,id:e.pointerId,
+      touch,time:e.timeStamp,tappable:!touch||(e.timeStamp>=ignoreTapUntil&&!(walking&&walker.moving))}
   }
   view.onpointermove=e=>{
     if(ride||cut||showing)return
@@ -529,11 +557,17 @@ async function start(){
       }
     }
     if(!origin||origin.id!==e.pointerId){
-      if(!origin&&current<0)view.style.cursor=hit(e,true)>=0?'pointer':'grab'
+      if(!origin&&current<0&&e.pointerType==='mouse')view.style.cursor=hit(e,true)>=0?'pointer':'grab'
       return
     }
+    // Coalesced samples retain short swipes that return near the start.
+    if(origin.touch)for(const sample of e.getCoalescedEvents?.()??[])dragTo(sample)
+    dragTo(e)
+  }
+  function dragTo(e){
     const dx=e.clientX-origin.x,dy=e.clientY-origin.y
-    if(Math.abs(dx)+Math.abs(dy)<6&&!origin.moved)return
+    if(!origin.moved&&Math.hypot(dx,dy)<(origin.touch?4:6))return
+    if(!dx&&!dy)return
     origin.moved=true
     if(auto)tour(false)
     const clamp=T.MathUtils.clamp
@@ -546,13 +580,19 @@ async function start(){
     }
     if(current===-1){
       walk()
-      walker.look(dx,dy)
+      walker.look(dx,dy,origin.touch)
       origin.x=e.clientX;origin.y=e.clientY
     }
   }
   view.onpointerup=e=>{
     if(!origin||origin.id!==e.pointerId||ride||cut||showing)return
-    if(!origin.moved&&e.isPrimary){
+    // A busy browser may deliver pointerup without a final pointermove.
+    dragTo(e)
+    if(origin.touch&&origin.moved)ignoreTapUntil=e.timeStamp+170
+    const tap=origin.tappable&&!origin.moved&&e.isPrimary&&(!origin.touch||
+      (e.timeStamp-origin.time<=300&&!(walking&&walker.moving)))
+    origin=null
+    if(tap){
       if(current<0) {
         const i=hit(e)
         if(i===7||i>=firstJar)milk.start(i>=firstJar&&i<firstDoor?i-firstJar:-1,i===warmerIndex)
@@ -572,7 +612,6 @@ async function start(){
         items[([0,photo,0,moment,metric,city][current]+1)%items.length].click()
       }
     }
-    origin=null
   }
   view.onwheel=e=>{
     if(ride||cut||showing)return
@@ -588,6 +627,7 @@ async function start(){
     desiredDolly=T.MathUtils.clamp(desiredDolly*Math.exp(e.deltaY*(e.deltaMode?.018:.0008)),.62,1.36)
   }
   view.onlostpointercapture=view.onpointercancel=e=>{
+    if(pinch)ignoreTapUntil=e.timeStamp+200
     touches.delete(e.pointerId)
     if(touches.size<2)pinch=null
     if(origin?.id===e.pointerId)origin=null
@@ -624,7 +664,6 @@ async function start(){
       }
     }
     clock.value=still?0:elapsed
-    if(!animating){animating=true;$('#loading').hidden=true}
     progress=Math.min(1,progress+Math.min(dt,.09)/(walking?.87:1.48))
     const mix=progress**3*(10-15*progress+6*progress*progress)
     dolly=T.MathUtils.lerp(dolly,desiredDolly,reduced?1:1-Math.exp(-dt*11))
@@ -659,6 +698,7 @@ async function start(){
     expose(scene,camera)
   }
   render(performance.now())
+  await painted()
   document.addEventListener('visibilitychange',()=>{
     last=undefined
     if(document.hidden&&!video.paused){
@@ -667,9 +707,3 @@ async function start(){
     }
   })
 }
-start().catch(e=>{
-  console.error(e)
-  $('#loading p').textContent=/webgl/i.test(e.message)
-    ?'无法启动 WebGL 2，请检查浏览器的硬件加速设置'
-    :'展厅加载失败 · '+e.message
-})

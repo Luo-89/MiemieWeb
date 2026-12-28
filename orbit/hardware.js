@@ -64,7 +64,7 @@ export function glow(parent,x,y,z,w,h,color=0x329fff,opacity=.6) {
 export function lamp(parent,x,y,z,color,intensity,distance) {
   return place(parent,new T.PointLight(color,intensity,distance,1.6),x,y,z)
 }
-export function room(scene,clock) {
+export function room(scene,clock,renderer) {
   // The studio light cards are also visible in the machined metal.
   const env=texture(1024,512,g=>{
     g.fillStyle='#102235';g.fillRect(0,0,1024,512)
@@ -95,7 +95,7 @@ export function room(scene,clock) {
         .replace('varying vec4 vUv;', 'varying vec4 vUv; varying vec3 world;')
         .replace('vUv = textureMatrix', 'world=(modelMatrix*vec4(position,1.)).xyz; vUv = textureMatrix'),
       fragmentShader:`
-      uniform sampler2D tDiffuse;
+      uniform highp sampler2D tDiffuse;
       uniform vec3 bot;
       uniform float clock;
       varying vec4 vUv;
@@ -131,7 +131,7 @@ export function room(scene,clock) {
                    mix(grain(d+vec2(0,1)),grain(d+1.),f.x),f.y);
       }
       void main(){
-        vec2 p=vUv.xy/vUv.w;
+        vec2 p=vUv.xy/max(vUv.w,.0001);
         float r=length(world.xz);
         vec3 v=normalize(cameraPosition-world);
         float grazing=pow(clamp(1.-v.y,0.,1.),3.);
@@ -192,6 +192,9 @@ export function room(scene,clock) {
       }`}
   })
   const mirror=floor.getRenderTarget().texture
+  if(renderer&&!renderer.extensions.has('EXT_color_buffer_float')&&!renderer.extensions.has('EXT_color_buffer_half_float')){
+    mirror.type=T.UnsignedByteType
+  }
   mirror.generateMipmaps=true
   mirror.minFilter=T.LinearMipmapLinearFilter
   floor.material.uniforms.clock=clock.sky

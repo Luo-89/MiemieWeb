@@ -7,13 +7,20 @@
   <meta name="theme-color" content="#040c18">
   <title>咩咩的成长舱 · 轨道展厅</title>
   <link rel="icon" href="../orbit.svg">
-  <link rel="stylesheet" href="./gallery.css?v=entry-1">
+  <link rel="stylesheet" href="./gallery.css?v=arrival-1">
+  <link rel="preload" href="./earth.png" as="image" crossorigin>
+  <link rel="preload" href="./memories.png" as="image" crossorigin>
+  <link rel="preload" href="./relief.bin" as="fetch" crossorigin>
   <script src="../profile.js" defer></script>
   <script src="../assets/scene.js?v=4" defer></script>
   <script type="importmap">
     {"imports":{
       "./showcase.js":"./showcase.js?v=steady-2",
-      "./optics.js":"./optics.js?v=steady-2",
+      "./optics.js":"./optics.js?v=arrival-1",
+      "./walk.js":"./walk.js?v=arrival-1",
+      "./hardware.js":"./hardware.js?v=arrival-1",
+      "./infant.js":"./infant.js?v=arrival-1",
+      "./devices.js":"./devices.js?v=arrival-1",
       "./ride-input.js":"./ride-input.js?v=transfer-1",
       "./cabin.js":"./cabin.js?v=digital-life-2",
       "./transfer.js":"./transfer.js?v=digital-life-2",
@@ -29,7 +36,33 @@
       "./ride.js":"./ride.js?v=warmer-1"
     }}
   </script>
-  <script type="module" src="./gallery.js?v=entry-1"></script>
+  <link rel="modulepreload" href="./gallery.js?v=arrival-1">
+  <script type="module">
+    const loading=document.querySelector('#loading')
+    const status=loading.querySelector('[role=status]')
+    const meter=loading.querySelector('[role=progressbar]')
+    const retry=loading.querySelector('#retry')
+    const slow=setTimeout(()=>{retry.hidden=false},18000)
+    function phase(n,label){
+      status.textContent=label
+      meter.setAttribute('aria-valuenow',n)
+      meter.firstElementChild.style.transform='scaleX('+n/8+')'
+      loading.querySelector('output').textContent='0'+n+' / 08'
+    }
+    try{
+      const gallery=await import('./gallery.js?v=arrival-1')
+      await gallery.start(phase)
+      phase(8,'舱内视图已就绪')
+      loading.classList.add('ready')
+      setTimeout(()=>{loading.hidden=true},320)
+    }catch(e){
+      console.error(e)
+      loading.classList.add('failed')
+      loading.querySelector('h2').textContent='暂时无法进入培养舱'
+      status.textContent=/webgl/i.test(e.message)?'请使用支持 WebGL 2 的浏览器':'请检查网络连接后重试'
+      retry.hidden=false
+    }finally{clearTimeout(slow)}
+  </script>
 </head>
 <body>
   <canvas id="view" aria-label="可拖动的三维成长舱"></canvas>
@@ -106,7 +139,20 @@
     </div>
   </section>
   <div id="shutter" aria-hidden="true" hidden></div>
-  <div id="loading"><img src="../orbit.svg" alt=""><p>正在进入成长舱</p><a href="../">返回主页</a></div>
+  <div id="loading">
+    <svg viewBox="0 0 128 128" class="orbitMark" aria-hidden="true">
+      <circle cx="64" cy="64" r="59" stroke-dasharray="1 5.18" opacity=".4"/>
+      <circle cx="64" cy="64" r="50" stroke-dasharray="65 92.08" opacity=".45" class="sweep"/>
+      <circle cx="64" cy="64" r="34" stroke-width="2.5"/>
+      <ellipse cx="64" cy="64" rx="48" ry="17" transform="rotate(-30 64 64)" stroke-width="2.4"/>
+      <circle cx="64" cy="64" r="10" fill="#ffcb8c" stroke="none" class="sun"/>
+      <g class="satellite"><circle cx="98" cy="64" r="5" fill="#e3fbff"/></g>
+    </svg>
+    <h2>正在进入培养舱</h2>
+    <div class="meter" role="progressbar" aria-label="展厅加载阶段" aria-valuemin="0" aria-valuemax="8" aria-valuenow="1"><i></i></div>
+    <div class="loadState"><span role="status">启动三维引擎</span><output>01 / 08</output></div>
+    <nav><a href="../">返回主页</a><a id="retry" href="./" hidden>重新加载</a></nav>
+  </div>
   <video muted playsinline preload="metadata" hidden></video>
   <input type="file" hidden accept="video/*">
 </body>

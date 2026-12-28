@@ -407,12 +407,15 @@ export function lens(renderer,supersample=1){
   // Retain energy above display white through the lens pass, including
   // MSAA. On devices without float MSAA retain the antialiased sRGB path.
   const gl=renderer.getContext()
+  // On tile-based mobile GPUs keep depth and HDR colour in the same
+  // single-sample target. Use the high DPI buffer and lens filter for AA.
+  const mobile=matchMedia('(pointer:coarse)').matches
+  const samples=mobile?0:Math.min(4,renderer.capabilities.maxSamples)
   const hdr=renderer.extensions.has('EXT_color_buffer_float') &&
-    gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES)
-      .includes(Math.min(4,renderer.capabilities.maxSamples))
+    (!samples||gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES).includes(samples))
   const frame=new T.WebGLRenderTarget(1,1,{
     depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType),
-    samples:Math.min(4,renderer.capabilities.maxSamples),generateMipmaps:true,
+    samples,generateMipmaps:true,
     type:hdr?T.HalfFloatType:T.UnsignedByteType,
     colorSpace:hdr?T.LinearSRGBColorSpace:T.SRGBColorSpace,
     minFilter:T.LinearMipmapLinearFilter
@@ -421,7 +424,7 @@ export function lens(renderer,supersample=1){
   const nearLayer=new T.WebGLRenderTarget(1,1,{generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
   const final=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,0,1)
   const filter=new T.ShaderMaterial({
-    defines:{BASE_LOD:Math.log2(supersample).toFixed(5)},
+    defines:{BASE_LOD:Math.log2(supersample).toFixed(5),SINGLE_SAMPLE:samples===0?1:0},
     depthTest:false,depthWrite:false,
     uniforms:{sceneLight:{value:frame.texture},depthMap:{value:frame.depthTexture},
       clip:{value:new T.Vector2()},pixelStep:{value:new T.Vector2()},foreground:{value:nearLayer.texture},opening:{value:0}},
@@ -429,9 +432,9 @@ export function lens(renderer,supersample=1){
     void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`
     varying vec2 st;
-    uniform sampler2D sceneLight,foreground;
+    uniform highp sampler2D sceneLight,foreground;
     uniform float opening;
-    uniform sampler2D depthMap;
+    uniform highp sampler2D depthMap;
     uniform vec2 clip,pixelStep;
     float distanceToLens(vec2 uv){
       float z=texture2D(depthMap,clamp(uv,0.,1.)).r;
@@ -455,26 +458,35 @@ export function lens(renderer,supersample=1){
       }
       return 1.-min(.5,shade*.096);
     }
+    vec3 radiance(vec2 uv,float lod){
+      vec3 rgb=textureLod(sceneLight,uv,lod).rgb;
+      if(any(isnan(rgb))||any(isinf(rgb)))return vec3(0.);
+      return clamp(rgb,0.,32.);
+    }
     void main(){
       // Resolve the full HDR footprint before mapping highlights to the
       // display. Keep bloom and edge filtering in output-pixel units.
-      vec3 x=textureLod(sceneLight,st,BASE_LOD).rgb;
-      vec3 glow=textureLod(sceneLight,st,2.+BASE_LOD).rgb*.52+textureLod(sceneLight,st,3.45+BASE_LOD).rgb*.31
-               +textureLod(sceneLight,st,4.75+BASE_LOD).rgb*.17;
+      vec3 x=radiance(st,BASE_LOD);
+      vec3 glow=radiance(st,2.+BASE_LOD)*.52+radiance(st,3.45+BASE_LOD)*.31
+               +radiance(st,4.75+BASE_LOD)*.17;
       // Smooth subpixel specular spikes on bevels without carrying history
       // through a camera move or softening larger features of the displays.
       vec2 texel=exp2(BASE_LOD)/vec2(textureSize(sceneLight,0));
-      vec3 ew=textureLod(sceneLight,st+vec2(texel.x,0),BASE_LOD).rgb
-             +textureLod(sceneLight,st-vec2(texel.x,0),BASE_LOD).rgb;
-      vec3 ns=textureLod(sceneLight,st+vec2(0,texel.y),BASE_LOD).rgb
-             +textureLod(sceneLight,st-vec2(0,texel.y),BASE_LOD).rgb;
+      vec3 ew=radiance(st+vec2(texel.x,0),BASE_LOD)+radiance(st-vec2(texel.x,0),BASE_LOD);
+      vec3 ns=radiance(st+vec2(0,texel.y),BASE_LOD)+radiance(st-vec2(0,texel.y),BASE_LOD);
       vec3 around=(ew+ns)*.25;
       float peak=dot(x-max(ew,ns)*.5,vec3(.25,.63,.12));
       vec3 c=mix(x,around,.136+.434*smoothstep(.024,.42,peak));
-      c=mix(c,textureLod(sceneLight,st,1.12+BASE_LOD).rgb,.059);
+      #if SINGLE_SAMPLE
+        // Reuse the neighbours to soften staircase edges without blurring
+        // the low-contrast markings on the instruments.
+        float edge=dot(abs(x-around),vec3(.25,.63,.12));
+        c=mix(c,around,.31*smoothstep(.013,.096,edge));
+      #endif
+      c=mix(c,radiance(st,1.12+BASE_LOD),.059);
       c*=contact();
       c+=min(max(glow-.062,0.),vec3(.83))*.233;
-      c+=min(max(textureLod(sceneLight,st,5.5+BASE_LOD).rgb-.108,0.),vec3(.67))*.067;
+      c+=min(max(radiance(st,5.5+BASE_LOD)-.108,0.),vec3(.67))*.067;
       if(opening>0.){
         vec4 door=textureLod(foreground,st,1.04)*.536+textureLod(foreground,st,1.82)*.404+textureLod(foreground,st,3.09)*.06;
         c=c*(1.-door.a*opening)+door.rgb*opening;
