@@ -8,6 +8,7 @@ import {build} from './station.js'
 import {atlas,places,cityUV} from './atlas.js'
 import {displays,photos,metrics} from './displays.js'
 import {navigator3d} from './walk.js'
+import {flight} from './aisle.js'
 import {musicPlayer} from './music.js'
 import {shots,starts,chapter,duration,viewAt} from './showcase.js'
 
@@ -105,10 +106,10 @@ export async function start(report){
   let current=-1,yaw=0,turn=0,pitch=0,photo=0,metric=0,moment=0,city=0,dolly=1
   let ride=0,paused=false,optIn=false,cut=null
   const walker=navigator3d()
-  let walking=false,showing=false,showTime=0,frozen=false,part=null,auto=false
+  let walking=false,resumeWalk=false,showing=false,showTime=0,frozen=false,part=null,auto=false
   const chapters=$('#chapters')
   shots.forEach(([label],i)=>chapters.add(new Option(String(i+1).padStart(2,'0')+'  '+label,i)))
-  const inputRide=rideInput(view,devices[2],patrolState,()=>!cut||cut.lens,()=>{if(paused)pause()})
+  const inputRide=rideInput(view,devices[2],patrolState,()=>progress===1&&(!cut||cut.lens),()=>{if(paused)pause()})
   const onboard=rideCamera(devices,patrolState,$('#subject'),inputRide)
   const shutter=$('#shutter')
   const inspect=$('#inspect')
@@ -142,6 +143,7 @@ export async function start(report){
     $('#walk').setAttribute('aria-pressed',walking)
     $('#walk span').textContent=walking?'回到入口':'自由漫游'
     $('#walk').title=walking?'回到入口':'进入自由漫游'
+    $('#back').lastChild.textContent=resumeWalk?'返回漫游':'全景'
     inspect.hidden=current!==0
     $('#board').hidden=current!==-1||!!ride||showing
     $('#overview').hidden=current>=0||!!ride||walking||showing
@@ -168,7 +170,7 @@ export async function start(report){
   let visit=0,localFile,origin
   const previous={pos:vec(),aim:vec(),offset:0,zoom:1}
   const aim=vec()
-  let offset=0,elapsed=0,tourTime=0,last,progress=1
+  let offset=0,elapsed=0,tourTime=0,last,progress=1,trip=null
   const phase=()=>innerWidth/innerHeight
   function resize(){
     // Limit the memory taken by the multisampled HDR targets on touch devices.
@@ -237,9 +239,10 @@ export async function start(report){
     previous.offset=offset
     previous.zoom=camera.zoom
     progress=reduced?1:0
+    trip=null
   }
-  // Camera sources are far apart. Cover the cut instead of interpolating
-  // a straight line through the island. Keep the simulation clock running.
+  // The rover's third-person camera is in the aisle. The optical sensors
+  // and edited tour have their own cuts, sometimes inside equipment.
   function changeView(next,after,first=false){
     const lens=next===1&&ride===1
     if(next===ride&&!cut&&!after&&(!lens||first===inputRide.firstPerson))return
@@ -249,7 +252,7 @@ export async function start(report){
       return
     }
     const apply=()=>{
-      if(next&&walking){walking=false;walker.clear()}
+      if(next&&walking){resumeWalk=true;walking=false;walker.clear()}
       if(next===1)inputRide.setLens(first)
       if(lens){homeState();return}
       if(!ride||!next){
@@ -258,13 +261,17 @@ export async function start(report){
       }
       inputRide.setMode(next)
       ride=next
+      if(!next&&resumeWalk&&current<0){walking=true;resumeWalk=false}
       origin=null
       view.style.cursor='grab'
       homeState()
       after?.()
       progress=1
     }
-    if(reduced){
+    if(!reduced&&!cut&&!after&&((!ride&&next===1&&!first)||(ride===1&&!next&&!inputRide.firstPerson))){
+      apply()
+      captureCamera()
+    }else if(reduced){
       cut=null
       shutter.hidden=true
       apply()
@@ -303,7 +310,7 @@ export async function start(report){
   $('#exitRide').onclick=()=>changeView(0)
   function select(i,guided=false){
     if(i===stages.length&&!showing){changeView(1);return}
-    if(walking||showing){
+    if(showing){
       changeView(0,()=>{
         leaveExhibit()
         select(i,guided)
@@ -312,6 +319,14 @@ export async function start(report){
     }
     if(ride||cut?.apply){
       changeView(0,i<0?null:()=>select(i,guided))
+      return
+    }
+    if(walking){
+      resumeWalk=i>=0
+      walker.clear()
+      walking=false
+    }else if(i<0&&resumeWalk){
+      walk()
       return
     }
     if(!guided) tour(false)
@@ -395,7 +410,7 @@ export async function start(report){
   $('#prev').onclick=()=>select((current+stages.length-1)%stages.length)
   $('#next').onclick=()=>select((current+1)%stages.length)
   function leaveExhibit(){
-    showing=walking=frozen=false
+    showing=walking=resumeWalk=frozen=false
     walker.clear()
     part=null
     tour(false)
@@ -403,6 +418,7 @@ export async function start(report){
   }
   function walk(){
     if(walking||ride||cut)return
+    const resume=resumeWalk
     const here=(showing||current>=0)&&camera.position.z<3.05
     if(showing||current>=0){
       if(current===2){video.pause();panels.frame(true)}
@@ -413,10 +429,10 @@ export async function start(report){
     captureCamera()
     walking=true
     view.style.cursor='grab'
-    if(here){
-      walker.adopt(camera)
-      progress=1
-    }else walker.reset()
+    if(!resume){
+      if(here)walker.adopt(camera)
+      else walker.reset()
+    }
     homeState()
   }
   $('#walk').onclick=()=>walking?select(-1):walk()
@@ -529,6 +545,7 @@ export async function start(report){
     if(touch){
       touches.set(e.pointerId,{x:e.clientX,y:e.clientY})
       if(touches.size>1){
+        walker.endLook()
         origin=null
         view.setPointerCapture(e.pointerId)
         if(current>0||touches.size!==2)return
@@ -588,6 +605,7 @@ export async function start(report){
     if(!origin||origin.id!==e.pointerId||ride||cut||showing)return
     // A busy browser may deliver pointerup without a final pointermove.
     dragTo(e)
+    walker.endLook()
     if(origin.touch&&origin.moved)ignoreTapUntil=e.timeStamp+170
     const tap=origin.tappable&&!origin.moved&&e.isPrimary&&(!origin.touch||
       (e.timeStamp-origin.time<=300&&!(walking&&walker.moving)))
@@ -630,7 +648,7 @@ export async function start(report){
     if(pinch)ignoreTapUntil=e.timeStamp+200
     touches.delete(e.pointerId)
     if(touches.size<2)pinch=null
-    if(origin?.id===e.pointerId)origin=null
+    if(origin?.id===e.pointerId){walker.endLook();origin=null}
   }
   function render(ms){
     requestAnimationFrame(render)
@@ -641,7 +659,7 @@ export async function start(report){
     // through a hidden tab, a long render stall or reduced motion.
     transition(dt)
     const still=reduced&&!showing&&!(ride&&optIn)
-    tourTime+=dt
+    if(progress===1)tourTime+=dt
     elapsed=still?0:elapsed+(paused||frozen?0:Math.min(dt,ride?.075:.18))
     last=ms
     if(showing&&!frozen&&!cut){
@@ -664,29 +682,24 @@ export async function start(report){
       }
     }
     clock.value=still?0:elapsed
-    progress=Math.min(1,progress+Math.min(dt,.09)/(walking?.87:1.48))
-    const mix=progress**3*(10-15*progress+6*progress*progress)
     dolly=T.MathUtils.lerp(dolly,desiredDolly,reduced?1:1-Math.exp(-dt*11))
     inputRide.tick(dt,paused)
-    const walkPose=walking?walker.tick(dt,phase()):null
-    const inside=walking?T.MathUtils.lerp(previous.pos.z,walkPose.pos.z,mix)<2.86:showing&&part.i>0
-    animate(clock.value,view.height,turn,part?.focus??current,moment,still,city,ride,inputRide,inside)
-    const shot=showing?viewAt(part,phase(),devices):walking?walkPose:
-      ride?onboard(ride,phase(),paused?0:Math.min(dt,.075)):cameraPose()
-    if(ride)shot.zoom=Math.max(.71,shot.zoom*1.105,phase()*.454)
-    camera.position.lerpVectors(previous.pos,shot.pos,mix)
-    // Go around the glass body during cross-room camera moves.
-    const lateral=Math.abs(previous.pos.x-shot.pos.x)
-    const clearance=Math.max(0,1.45-Math.min(previous.pos.z,shot.pos.z))
-    camera.position.z+=4*mix*(1-mix)*Math.min(1.45,lateral*.48,clearance)
-    aim.lerpVectors(previous.aim,shot.aim,mix)
-    if(walking&&progress<1){
-      // Keep the opening push aligned with the portal until the lens clears it.
-      const dir=walkPose.aim.clone().sub(walkPose.pos)
-      const u=ease(mix,.67,1)
-      const angle=Math.atan2(dir.x,-dir.z)*u
-      const tilt=T.MathUtils.lerp(-.098,Math.asin(dir.y),u)
-      aim.set(Math.sin(angle)*Math.cos(tilt),Math.sin(tilt),-Math.cos(angle)*Math.cos(tilt)).add(camera.position)
+    const boarding=ride===1&&progress<1&&!reduced
+    let shot=boarding?rideShot(0):walking?walker.tick(dt,phase(),!reduced,progress<1):cameraPose()
+    let mix=1
+    if(progress<1&&!showing&&!reduced){
+      trip??=flight(previous,shot)
+      progress=Math.min(1,progress+Math.min(dt,.075)/trip.duration)
+      mix=trip.apply(progress,shot,camera.position,aim)
+    }else progress=1
+    const inside=showing?part.i>0:(progress<1?camera.position:shot.pos).z<2.86
+    animate(clock.value,view.height,turn,part?.focus??current,moment,still,city,ride,inputRide,inside,boarding)
+    if(showing)shot=viewAt(part,phase(),devices)
+    if(ride&&!boarding)shot=rideShot(paused?0:Math.min(dt,.075))
+    if(progress===1){
+      trip=null
+      camera.position.copy(shot.pos)
+      aim.copy(shot.aim)
     }
     offset=T.MathUtils.lerp(previous.offset,shot.offset,mix)
     camera.zoom=T.MathUtils.lerp(previous.zoom,shot.zoom,mix)
@@ -696,6 +709,11 @@ export async function start(report){
     camera.updateMatrixWorld()
     if(current===2) panels.frame()
     expose(scene,camera)
+  }
+  function rideShot(dt){
+    const shot=onboard(ride,phase(),dt)
+    shot.zoom=Math.max(.71,shot.zoom*1.105,phase()*.454)
+    return shot
   }
   render(performance.now())
   await painted()

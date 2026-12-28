@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js'
 import {avoidance,constrain} from './avoidance.js'
+import {alongWall,approaching,wrap} from './aisle.js'
 
 const {sin,cos}=Math
 const {clamp}=T.MathUtils
@@ -11,11 +12,63 @@ export function navigator3d(){
   const axes=new T.Vector3(),wish=new T.Vector3(),next=new T.Vector3()
   let target=1,yaw=0,pitch=0,zoom=1,stick=null,entrance=true
   let wantedYaw=0,wantedPitch=0
-  function clear(){
+  const before=new T.Vector3(),travel=new T.Vector3(),ahead=new T.Vector3()
+  let course=null,stickAngle=null,heading=0,turnRate=0,lookHold=0,stalled=0,pace=1
+  function releaseCourse(){
     steering.reset()
+    course=null;stickAngle=null;stalled=0;turnRate=0;pace=1
+  }
+  function clear(){
+    releaseCourse();lookHold=0
     pressed.clear();axes.setScalar(0);velocity.setScalar(0)
     wantedYaw=yaw;wantedPitch=pitch
     stick=null;pad.firstElementChild.style.translate='0 0'
+  }
+  function advance(step,assist){
+    const speed=Math.hypot(velocity.x,velocity.z)
+    const distance=step*.84*speed*pace
+    const lift=velocity.y*.61*step
+    if(speed<.012){
+      if(stickAngle!==null)releaseCourse()
+      if(lift)steering.move(pos,next.set(0,lift,0),step)
+      return
+    }
+    // A held stick describes one world-space course. Feeding the turning
+    // camera back into the planner would amplify each small avoidance turn.
+    const angle=Math.atan2(velocity.x,-velocity.z)
+    if(stickAngle===null||Math.abs(wrap(angle-stickAngle))>.18||Math.abs(lift)>.00001){
+      heading=yaw+angle;stickAngle=angle
+      course=null;stalled=0;steering.reset()
+      travel.set(sin(heading),0,-cos(heading))
+    }
+    next.set(sin(heading),0,-cos(heading))
+    if(!course&&assist&&Math.abs(lift)<.00001&&(approaching(pos,next)||stalled>.16)){
+      course=alongWall(pos,travel)
+      stalled=0
+    }
+    before.copy(pos)
+    if(course)course(pos,distance,ahead)
+    else{
+      steering.move(pos,next.multiplyScalar(distance).setY(lift),step)
+      if(!steering.preview(pos,ahead))ahead.subVectors(pos,before).setY(0)
+    }
+    before.subVectors(pos,before).setY(0)
+    if(before.length()<distance*.12)stalled+=step
+    else{
+      stalled=0
+      travel.lerp(before.normalize(),1-Math.exp(-step*6)).normalize()
+    }
+    const follow=assist&&!lookHold&&wish.lengthSq()>.001&&ahead.lengthSq()>1e-10
+    const error=follow?wrap(Math.atan2(ahead.x,-ahead.z)-stickAngle-yaw):0
+    const limit=.64/Math.max(1,zoom)
+    const rate=clamp(error*3.7,-limit,limit)
+    turnRate+=clamp(rate-turnRate,-step*1.45,step*1.45)
+    if(!lookHold&&assist){
+      yaw+=turnRate*step
+      wantedYaw=yaw
+    }
+    const targetPace=(course?.78:1)*(1-.57*Math.min(1,Math.abs(error)))
+    pace+=(targetPace-pace)*(1-Math.exp(-step*4))
   }
   function moveStick(e){
     if(e.pointerId!==stick)return
@@ -62,13 +115,16 @@ export function navigator3d(){
     get moving(){return stick!==null||pressed.size>0||velocity.lengthSq()>.005||
       Math.abs(wantedYaw-yaw)+Math.abs(wantedPitch-pitch)>.007||Math.abs(zoom-target)>.015},
     zoom(n){target=clamp(n,.86,2.42)},
+    endLook(){if(lookHold===Infinity)lookHold=2.2},
     look(dx,dy,touch=false){
+      lookHold=Infinity;turnRate=0
       wantedYaw+=dx*(touch?1.94:2.45)/Math.max(500,innerWidth)/zoom
       wantedPitch=clamp(wantedPitch-dy*1.56/Math.max(420,innerHeight)/zoom,-1.558,1.558)
       if(!touch){yaw=wantedYaw;pitch=wantedPitch}
     },
-    tick(dt,aspect){
+    tick(dt,aspect,assist=true,arriving=false){
       const step=Math.min(dt,.075)
+      lookHold=Math.max(0,lookHold-step)
       const follow=1-Math.exp(-step*22)
       yaw+=(wantedYaw-yaw)*follow
       pitch+=(wantedPitch-pitch)*follow
@@ -76,13 +132,12 @@ export function navigator3d(){
       wish.set(key('D')-key('A'),key('E')-key('Q'),key('S')-key('W')).add(axes).clampLength(0,1)
       // Give the entrance panorama some distance from the rear door.
       // After the first translation always turn about the chosen eye point.
-      if(wish.lengthSq())entrance=false
+      if(!arriving&&wish.lengthSq())entrance=false
       if(entrance)pos.set(-.695*sin(yaw),1.43,2.005+.695*cos(yaw))
-      velocity.lerp(wish,1-Math.exp(-step*13))
-      const d=step*.84
-      const {x,y,z}=velocity
-      next.set(x*cos(yaw)-z*sin(yaw),y*.73,x*sin(yaw)+z*cos(yaw)).multiplyScalar(d)
-      steering.move(pos,next,step)
+      if(!arriving){
+        velocity.lerp(wish,1-Math.exp(-step*13))
+        advance(step,assist)
+      }
       zoom+=(target-zoom)*(1-Math.exp(-step*14))
       aim.set(sin(yaw)*cos(pitch),sin(pitch),-cos(yaw)*cos(pitch)).add(pos)
       return {pos,aim,zoom:zoom*scaleFor(aspect),offset:0}

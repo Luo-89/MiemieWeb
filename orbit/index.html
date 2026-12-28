@@ -17,8 +17,9 @@
     {"imports":{
       "./showcase.js":"./showcase.js?v=steady-2",
       "./optics.js":"./optics.js?v=arrival-1",
-      "./walk.js":"./walk.js?v=assist-1",
-      "./avoidance.js":"./avoidance.js?v=assist-1",
+      "./walk.js":"./walk.js?v=glide-1",
+      "./aisle.js":"./aisle.js?v=glide-1",
+      "./avoidance.js":"./avoidance.js?v=glide-1",
       "./hardware.js":"./hardware.js?v=arrival-1",
       "./infant.js":"./infant.js?v=arrival-1",
       "./devices.js":"./devices.js?v=arrival-1",
@@ -33,11 +34,11 @@
       "./actuators.js":"./actuators.js?v=aisle-1",
       "./vehicle-camera.js":"./vehicle-camera.js?v=aisle-1",
       "./equipment.js":"./equipment.js?v=warmer-1",
-      "./station.js":"./station.js?v=walk-1",
+      "./station.js":"./station.js?v=glide-1",
       "./ride.js":"./ride.js?v=warmer-1"
     }}
   </script>
-  <link rel="modulepreload" href="./gallery.js?v=arrival-1">
+  <link rel="modulepreload" href="./gallery.js?v=glide-1">
   <script type="module">
     const loading=document.querySelector('#loading')
     const status=loading.querySelector('[role=status]')
@@ -51,7 +52,7 @@
       loading.querySelector('output').textContent='0'+n+' / 08'
     }
     try{
-      const gallery=await import('./gallery.js?v=arrival-1')
+      const gallery=await import('./gallery.js?v=glide-1')
       await gallery.start(phase)
       phase(8,'舱内视图已就绪')
       loading.classList.add('ready')

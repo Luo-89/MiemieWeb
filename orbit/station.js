@@ -109,15 +109,16 @@ export function build(scene,clock,profile,bpm,panels,earth,terrain,lighting){
   const hand=new T.Vector3(),filteredHand=new T.Vector3(-1.65,1.29,-2.15)
   const patrolState={station:'',observe:0,distance:0,hand:new T.Vector3(-1.65,1.29,-2.15),attention:0}
   const notice=servo(1.56),attend=servo(2.68)
-  function animate(time,pixels,turn,current,moment,instant,city,ride=0,input,inside=false){
+  function animate(time,pixels,turn,current,moment,instant,city,ride=0,input,inside=false,boarding=false){
     const dt=Math.min(.18,Math.max(0,time-previous))
     previous=time
-    entry.visible=inside||ride!==0
+    entry.visible=inside||ride!==0&&!boarding
     if(entry.visible)entry.userData.tickOrrery(time)
     schedule.tick(dt)
     const weights=actuators.map((step,i)=>step&&step(i===current?1:0,dt,instant))
     milk.update(dt,current<0,instant)
-    Object.assign(patrolState,drive(dt,current>=0,instant,ride!==0,milk.working,input?.command))
+    // Hold the rendezvous point during the dolly. Other equipment stays live.
+    if(!boarding)Object.assign(patrolState,drive(dt,current>=0,instant,ride!==0,milk.working,input?.command))
     // Observe the working area, not every oscillation of the wrist.
     patrolState.warming=milk.warming
     const nearby=ride&&['desk','rack'].includes(patrolState.shot?.station)

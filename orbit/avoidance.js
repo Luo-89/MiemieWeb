@@ -20,7 +20,7 @@ const circles=[
 ]
 const walls=[[-1,-1,4.48],[1,-1,4.39],[-1,1,5.09],[1,1,4.84]]
 const left=-3.12,right=3.06,front=-2.23,rear=2.73
-function shell(x,z){
+export function shell(x,z){
   let gap=Math.min(x-left,right-x,z-front,rear-z)
   for(const [a,b,d] of walls)gap=Math.min(gap,(d-a*x-b*z)*Math.SQRT1_2)
   return gap
@@ -65,7 +65,15 @@ export function constrain(p){
       const dx=p.x-x,dz=p.z-z,d=Math.hypot(dx,dz)
       if(d<r){p.x=x+dx*r/(d||1);p.z=z+(d?dz*r/d:r)}
     }
-    if(clearance(p.x,p.y,p.z)>-1e-6)break
+    if(clearance(p.x,p.y,p.z)>-1e-6)return p
+  }
+  // An inspection lens may start in overlapping exclusion volumes.
+  // Alternating projections can bounce between the same two faces.
+  for(let r=.04;r<=1.6;r+=.04){
+    for(let i=0;i<24;i++){
+      const a=i*Math.PI/12,x=p.x+r*Math.cos(a),z=p.z+r*Math.sin(a)
+      if(clearance(x,p.y,z)>.015)return p.set(x,p.y,z)
+    }
   }
   return p
 }
@@ -74,10 +82,20 @@ const cell=.12,side=16,width=side*2+1,rows=39
 const length=width*rows
 const gapAt=p=>clearance(p.x,p.y,p.z)
 const point=new Vector3()
-function clearLine(a,b,margin=0){
+export function clearLine(a,b,margin=0){
   const n=Math.ceil(a.distanceTo(b)/.035)
   for(let i=1;i<=n;i++){
     if(gapAt(point.lerpVectors(a,b,i/n))<margin-1e-6)return false
+  }
+  // Sub-sample spacing alone can miss a grazing contact at the chair.
+  if(margin<.005){
+    const dx=b.x-a.x,dz=b.z-a.z
+    for(const [x,z,r,lo,hi] of circles){
+      const t=((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz)
+      if(!(t>0&&t<1))continue
+      const y=a.y+(b.y-a.y)*t
+      if(y>=lo&&y<=hi&&Math.hypot(a.x+dx*t-x,a.z+dz*t-z)<r+margin-1e-6)return false
+    }
   }
   return true
 }
@@ -150,14 +168,14 @@ function search(pos,dx,dz,height,preferred,sideBias){
 
 // String-pull across visible waypoints, then round each corner without
 // crossing a collider. Slopes are limited to avoid a sudden vertical bob.
-function smooth(path,dx,dz){
+export function smooth(path,dx,dz,maxSlope=.43){
   const turns=[path[0]]
   for(let i=0;i<path.length-1;){
     let j=path.length-1
     const a=path[i]
     for(;j>i+1;j--){
       const b=path[j]
-      if(Math.abs(b.y-a.y)>.43*a.distanceTo(b))continue
+      if(Math.abs(b.y-a.y)>maxSlope*a.distanceTo(b))continue
       if(clearLine(a,b,Math.min(.09,gapAt(a),gapAt(b))))break
     }
     turns.push(path[j])
@@ -168,7 +186,7 @@ function smooth(path,dx,dz){
   // If the user is already against the obstacle, go straight to the tangent.
   const first=turns[0],second=turns[1]
   const reach=Math.min(.55,.5*first.distanceTo(second))
-  if(reach>.12){
+  if(reach>.12&&(dx||dz)){
     const mid=first.clone().lerp(second,reach/first.distanceTo(second))
     const lead=Math.min(reach*.54,(mid.x-first.x)*dx+(mid.z-first.z)*dz)
     const control=first.clone().add(new Vector3(dx*lead,0,dz*lead))
@@ -278,5 +296,12 @@ export function avoidance(){
     constrain(trial)
     if(trial.distanceTo(pos)<=distance*1.1&&gapAt(trial)>=-1e-6)pos.copy(trial)
   }
-  return {move,reset}
+  function preview(eye,out){
+    for(let i=index;i<route.length;i++){
+      out.subVectors(route[i],eye).setY(0)
+      if(out.lengthSq()>.25)return true
+    }
+    return index<route.length&&out.lengthSq()>.015
+  }
+  return {move,reset,preview}
 }
