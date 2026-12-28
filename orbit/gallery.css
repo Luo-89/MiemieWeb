@@ -10,7 +10,6 @@ body>#view:active{cursor:grabbing}
 header{position:fixed;top:max(3.8vh,env(safe-area-inset-top));inset-inline:3.4vw;display:flex;align-items:center;gap:14px;z-index:2}
 .brand{display:flex;gap:10px;align-items:center;margin-right:auto;pointer-events:auto;color:inherit;text-decoration:none;min-height:44px}
 .brand:is(:hover,:focus-visible){color:#a3e6ff}
-header:has(#back:not([hidden])) .brand div{display:none}
 .brand img{width:46px;filter:drop-shadow(0 0 9px #51c9ff66)}
 .brand strong{display:block;font-size:clamp(18px,1.6vw,25px);font-weight:500;letter-spacing:.15em}
 .brand small{display:block;letter-spacing:.32em;color:#8cc8e9;font:11px/1.2 "Trebuchet MS",sans-serif;letter-spacing:.32em;margin-top:6px}
@@ -33,19 +32,7 @@ svg{width:19px;height:19px;color:#afeaff;fill:none;stroke:currentColor;stroke-wi
 #percent{height:100%;border-radius:4px;background:#88edff;box-shadow:0 0 8px #58ddffa6}
 #weeks{display:inline-block}
 .hint{display:flex;align-items:center;gap:12px;font-size:13px;color:#bfdef1;letter-spacing:.13em}
-
-#mobile{display:none}
-#focus{background:linear-gradient(transparent 67%,#000819db 95%)}
 #back{font-size:14px}
-#caption{position:absolute;bottom:5vh;left:50%;translate:-50%;width:min(660px,70%);text-align:center;text-shadow:0 2px 12px #000}
-#kind{font-size:13px;color:#86e8ff;letter-spacing:.25em}
-h1{font-size:clamp(22px,2vw,33px);letter-spacing:.13em;margin:9px 0 6px;font-weight:500}
-p{margin:0;color:#c3dcee;font-size:14px;line-height:1.8}
-#controls{margin-top:14px;display:flex;gap:10px;justify-content:center;align-items:center}
-#controls:empty{display:none}
-#controls button{font-size:14px;min-height:37px}
-#controls input{pointer-events:auto;width:min(15vw,164px);accent-color:#7edfff}
-.switch{display:flex;align-items:center;gap:13px;position:absolute;right:3.5vw;bottom:5vh;font:14px "Segoe UI";font-variant-numeric:tabular-nums}
 #loading{
   display:grid;place-content:center;justify-items:center;grid-template-columns:min(76vw,340px);
   gap:14px;background:radial-gradient(ellipse at 50% 40%,#0c2945 0,#041125 37%,#020711 78%);
@@ -82,33 +69,16 @@ p{margin:0;color:#c3dcee;font-size:14px;line-height:1.8}
   #tour{font-size:12px;gap:5px}#full{width:36px}
   .status{inset:auto 5vw max(4vh,env(safe-area-inset-bottom))}
   .age,.date{width:auto}.status strong{font-size:17px}.key,.status b{font-size:11px}.status b{margin:0 3px}
-  #mobile{position:absolute;display:flex;justify-content:center;width:100%;bottom:max(4vh,env(safe-area-inset-bottom));gap:1.2vw}
-  #mobile button{padding:0 2.15vw;font-size:clamp(11px,3.3vw,15px);letter-spacing:.02em}
-  #focus{background:linear-gradient(transparent 49%,#000819e6 75%)}
-  #caption{bottom:12vh;width:94%}
-  .switch{right:50%;translate:50%;bottom:max(2.5vh,env(safe-area-inset-bottom))}
-  h1{font-size:21px}p{font-size:13px}
-  #controls{gap:6px}
 }
 @media(max-height:550px){
   header{top:10px}.status{bottom:9px}.brand img{width:30px}.brand strong{font-size:15px}.brand small,.hint{display:none}
   .status strong{font-size:15px}.key{font-size:10px}
-  #caption{bottom:2vh;width:56%}
-  #kind{display:none}h1{font-size:17px;margin:0}p{font-size:12px}
-  #controls{margin-top:3px}#controls button{min-height:29px;font-size:12px}
-  .switch{bottom:3vh;right:3vw;translate:none;gap:5px}
-  #mobile{bottom:8px}.switch button{width:32px;min-height:32px}
-  #mobile button{padding:0 7px;font-size:11px;min-height:30px}
   @media (max-width:760px){.status{display:none}}
 }
-
-#caption{text-shadow:0 2px 10px #000}
 @media(max-width:760px),(max-aspect-ratio:6/5){
   .brand small{display:none}
   #tour{padding:0 9px;font-size:12px}
   #tour svg{display:none}
-  #mobile button{padding:0 1.9vw}
-
 }
 @media(max-width:420px){
   header{inset-inline:3.5vw;gap:5px}
@@ -116,16 +86,7 @@ p{margin:0;color:#c3dcee;font-size:14px;line-height:1.8}
   .brand{gap:5px}
   #full{width:32px}
 }
-@media(max-width:360px){#mobile button{padding:0 1.5vw}}
 @media(prefers-reduced-motion:reduce){button,.shading:after{transition:none}}
-#inspect{position:absolute;display:flex;gap:4px;top:max(3.8vh,env(safe-area-inset-top));left:50%;translate:-50% 0;padding:3px;background:#03101fbd;border:1px solid #7eb0d457;border-radius:25px}
-#inspect button{border:none;min-height:34px;font-size:13px;background:transparent;backdrop-filter:none}
-#inspect button:is(:hover,:focus-visible,.active){color:#effaff;background:#285375}
-@media(max-width:1200px){
-  #inspect{top:max(11vh,66px);left:auto;right:4vw;translate:0}
-  #inspect button{min-height:29px;padding:0 12px;font-size:12px}
-}
-@media(max-height:550px){#inspect{top:55px}}
 #board{font-size:14px}
 #ride{position:fixed;inset:0;pointer-events:none}
 #exitRide{position:absolute;left:3.4vw;top:max(13vh,77px)}
@@ -232,34 +193,44 @@ p{margin:0;color:#c3dcee;font-size:14px;line-height:1.8}
  button,.brand{touch-action:manipulation;white-space:nowrap;-webkit-tap-highlight-color:transparent}
  header button:active{background:#16476b;border-color:#89dcff}
  header{left:max(2vw,env(safe-area-inset-left));right:max(2vw,env(safe-area-inset-right));top:max(9px,env(safe-area-inset-top))}
- header button,#sound,#full,#mobile button,#show button,#controls button,.rideBar button{min-height:42px}
+ header button,#sound,#full,#show button,.rideBar button{min-height:42px}
  #sound,#full{width:40px;padding:0;flex-shrink:0}
  .brand{min-width:40px;justify-content:center;gap:3px}
  #walking span,.hint{display:none}
  #walking{left:max(4vw,env(safe-area-inset-left));right:max(4vw,env(safe-area-inset-right))}
  #show select{font-size:16px;min-height:40px;max-width:min(50vw,calc(100vw - 166px))}
- #mobile{display:grid;grid-template-columns:1.2fr repeat(5,1fr);position:absolute;inset:auto 3% max(12px,env(safe-area-inset-bottom));width:94%;gap:4px}
- #mobile button{font-size:clamp(12px,3.3vw,15px);letter-spacing:0;padding:0}
  .status{bottom:max(3.5vh,calc(12px + env(safe-area-inset-bottom)))}
- #caption{bottom:calc(64px + env(safe-area-inset-bottom))}
- #inspect{top:calc(max(9px,env(safe-area-inset-top)) + 52px)}
- #inspect button{min-height:38px}
- #inspect button{padding:0 10px}
 }
 @media(pointer:coarse) and (max-width:380px){
  #walk,#board,#tour,#cruise{padding:0 7px}
  header{gap:3px}
- #controls button{padding:0 8px}
-}
-@media(pointer:coarse) and (min-width:601px){
- #mobile{max-width:560px;left:50%;translate:-50%}
 }
 @media(pointer:coarse) and (orientation:landscape) and (max-height:550px){
  .status,.brand div{display:none}
- #caption{bottom:max(7px,env(safe-area-inset-bottom));width:55%}
  #exitRide,#pilot{left:max(3.5vw,env(safe-area-inset-left))}
- #inspect,.rideTools,.switch{right:max(3.5vw,env(safe-area-inset-right))}
+ .rideTools,.switch{right:max(3.5vw,env(safe-area-inset-right))}
  .switch,.rideBar,#pilot{bottom:max(9px,env(safe-area-inset-bottom))}
- #controls button,.rideBar button{padding:0 9px}
  .rideBar{gap:6px}
+}
+
+/* The caption is part of the view, with no input layer over the model. */
+#focus{background:linear-gradient(0deg,rgba(1,8,17,.92),rgba(1,8,17,.52) 11%,transparent 28%)}
+#caption{position:absolute;bottom:max(4vh,calc(env(safe-area-inset-bottom) + 14px));left:50%;translate:-50%;width:min(92vw,780px);text-align:center;text-shadow:0 2px 10px #000,0 1px 3px #000}
+#kind{display:flex;justify-content:center;align-items:center;gap:12px;color:#96e2fa;font:600 11px/1.4 "Segoe UI",sans-serif;letter-spacing:.25em}
+#kind:before,#kind:after{content:"";width:36px;height:1px;background:linear-gradient(90deg,transparent,#89e4ffbb)}
+#kind:after{transform:scaleX(-1)}
+#caption h1{margin:6px 0;font-size:clamp(21px,1.6vw,28px);font-weight:500;letter-spacing:.13em}
+#caption p{margin:0;color:#d8e8f4;font-size:14px;line-height:1.7;text-wrap:balance;letter-spacing:.045em}
+@media(max-width:760px){
+ #caption{bottom:max(3vh,calc(env(safe-area-inset-bottom) + 10px))}
+ #caption h1{font-size:19px;margin:4px 0}
+ #caption p{font-size:13px;line-height:1.6}
+ #kind{font-size:10px}
+}
+@media(max-height:520px){
+ #focus{background:linear-gradient(0deg,#010811e6,transparent 31%)}
+ #caption{bottom:max(9px,env(safe-area-inset-bottom))}
+ #kind{display:none}
+ #caption h1{font-size:17px;margin:0 0 3px}
+ #caption p{font-size:12px}
 }

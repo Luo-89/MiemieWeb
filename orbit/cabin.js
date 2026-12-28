@@ -1,10 +1,10 @@
-import {exterior,planetShader} from './exterior.js'
+import {exterior,orbitalSky} from './exterior.js'
 import {ease} from './actuators.js'
 import * as T from './vendor/three.module.min.js'
 import {group,mesh,box,ring,disk,repeat,glow,black,steel,nickel,night,blue,ice} from './hardware.js'
 import {consolidate} from './laboratory.js'
 import {satin,bolt} from './equipment.js'
-import {transferWall} from './transfer.js'
+import {transferWall,insignia} from './transfer.js'
 
 const titanium=satin(0x6a7582,.35,.76,.097)
 const gunmetal=satin(0x293341,.37,.66,.056)
@@ -140,32 +140,7 @@ function viewport(parent,earth,clock){
       P=(modelMatrix*vec4(position,1.)).xyz;
       gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
     }`,
-    fragmentShader:`uniform sampler2D sky;
-    uniform float clock;
-    varying vec3 P;
-    ${planetShader}
-    void main(){
-      vec3 d=normalize(P-cameraPosition);
-      float x=atan(d.x,-d.z)+.37;
-      float y=asin(d.y)-.04;
-      // Compress the angular extremes of this finite panorama without
-      // duplicating the horizon at the edge of the texture.
-      float h=y+.254*x+.34*x*x-.004;
-      vec2 st=vec2(.561+.323*atan(3.55*x),.513+.31*atan(9.3*h));
-      if(h<-.057)st.y=.362-.226*atan((-h-.057)*10.13);
-      float clouds=1.-smoothstep(.32,.474,st.y);
-      float drift=.046*sin(clock*.081)*clouds*smoothstep(0.,.12,min(st.x,1.-st.x));
-      vec3 c=texture2D(sky,st+vec2(drift,0.)).rgb*vec3(1.34,1.43,1.59);
-      float haze=.31*exp(-abs(st.y-.47)*17.)+1.62*exp(-abs(st.x-.412)*14.-abs(st.y-.537)*8.);
-      c*=vec3(.71,.759,.816)*mix(.32,1.,smoothstep(.312,.463,st.y));
-      c+=vec3(.06,.217,.467)*haze;
-      c+=vec3(.78,.842,1.)*.45*exp(-abs(h+.022)*166.)*exp(-abs(x+.044)*10.);
-      c=mix(c,vec3(.001,.005,.016),smoothstep(.449,.562,st.y)*.956);
-      c=body(c,d,-.402,.053,.0136,vec3(.36,.524,.74),clock*.009);
-      c=body(c,d,-.334,.041,.0058,vec3(.438,.406,.372),clock*.003);
-      gl_FragColor=vec4(c,1.);
-      #include <colorspace_fragment>
-    }`
+    fragmentShader:orbitalSky
   })
   const face=new T.ShapeGeometry(profile(1.816,1.06,.124),12)
   exterior(port,clock)
@@ -317,6 +292,8 @@ export function structure(hall,earth,clock){
   viewport(section(-2.97,-2.12,Math.PI/4,2.2,'port'),earth,clock)
   const berth=section(2.97,-2.12,-Math.PI/4,2.2,'berth')
   const starboard=section(-3.737,.92,Math.PI/2,4.58,'side')
+  // The emblem stays on the fixed lining when the rear hatch is cut away.
+  insignia(group(starboard,.381,1.568,.013),clock)
   // Outer hull behind the recessed glazing, also seen in cutaway mode.
   box(starboard,panel,2.29,3.1,.07,-1.145,1.48,-.48)
   box(starboard,panel,.373,2.64,.095,-.184,1.324,-.051)

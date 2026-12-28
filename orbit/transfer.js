@@ -373,7 +373,6 @@ export function transferWall(entry,clock,vent,serviceBay,earth){
       bayLight(side,.92)
       supplies(group(side,-.769,0,0))
     }else{
-      insignia(group(side,1.526,1.568,.013),clock)
       pool(entry,2.788,.942,1.97,1.9,0x519bee,.18)
       continue
     }
@@ -424,6 +423,7 @@ function flask(g,m,h){
   cylinder(g,blue,.054,.005,.068)
 }
 function orrery(g){
+  g.name='orrery'
   cylinder(g,seal,.099,.026,.013)
   cylinder(g,brass,.091,.016,.028)
   cylinder(g,edge,.014,.162,.114)
@@ -449,7 +449,7 @@ function orrery(g){
     mesh(carrier,new T.SphereGeometry(m===edge?.012:.014,20,14),m===edge?ice:brass,r,0,0)
     satellites.push(carrier)
   }
-  for(const part of [band,...satellites])part.traverse(o=>{if(o.isMesh)o.userData.keepLocal=true})
+  g.traverse(o=>{if(o.isMesh)o.userData.keepLocal=true})
   return time=>{
     band.rotation.y=time*.39
     satellites[0].rotation.z=time*.83+.22
@@ -563,7 +563,7 @@ function archiveLettering(c){
 }
 
 // Physical mission badge between the two observation bays.
-function insignia(g,clock){
+export function insignia(g,clock){
   // The crest is printed once. Only the eyes, orbital trace and illuminated
   // graduations are animated, in the same coordinates as the engraving.
   const art=texture(1024,1024,c=>{
@@ -681,7 +681,7 @@ function insignia(g,clock){
   cylinder(mount,black,.299,.043,.018)
   cylinder(mount,edge,.289,.021,.048)
   cylinder(mount,frame,.279,.022,.062)
-  mesh(g,new T.CircleGeometry(.263,96),face,0,0,.074)
+  mesh(g,new T.CircleGeometry(.263,96),face,0,0,.076).name='mie-emblem'
   mesh(g,new T.TorusGeometry(.264,.005,8,80),brass,0,0,.074)
   for(const s of [-1,1]){
     box(g,steel,.216,.022,.049,0,s*.442,.019,.008)

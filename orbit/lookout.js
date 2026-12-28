@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js'
 import {group,mesh,box,black,steel,nickel,night,ice,blue,paint} from './hardware.js'
 import {bolt,satin} from './equipment.js'
-import {cornerSky} from './exterior.js'
+import {orbitalSky} from './exterior.js'
 
 // Quarter-cylinder tangent to the hatch wall and the port side. Distances
 // along the arc are measured on the inner shell, with positive depth inboard.
@@ -116,7 +116,7 @@ function glazing(g,earth,clock){
         P=(modelMatrix*vec4(position,1.)).xyz;
         gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
       }`,
-    fragmentShader:cornerSky
+    fragmentShader:orbitalSky
   })
   mesh(g,face,vista).name='panorama'
   const pane=new T.MeshStandardMaterial({transparent:true,opacity:.055,depthWrite:false,

@@ -1,10 +1,10 @@
 import {starts,range} from './rhythm.js'
 import {standby} from './standby.js'
-import {servo,patrol,ease} from './actuators.js'
+import {servo,patrol} from './actuators.js'
 import {cityUV} from './atlas.js'
 import * as T from './vendor/three.module.min.js'
 import {group,mesh,box,ring,disk,repeat,texture,glow,black,steel,nickel,night,paint,ice} from './hardware.js'
-import {monitor,projectedChart} from './devices.js'
+import {monitor} from './devices.js'
 import {island,instrumentDeck} from './laboratory.js'
 import {storageRack,surveillance,satin} from './equipment.js'
 
@@ -66,14 +66,12 @@ export function build(scene,clock,profile,bpm,panels,earth,terrain,lighting){
   status.rotation.y=-.094
   const camera=group(scene)
   const aimHead=surveillance(camera,schedule)
-  const film=display(camera,panels.film,.397,1.479,1.50,.174)
   const cot=group(scene,2.353,.936,-.664)
   cot.rotation.y=.612
   const updateCradle=cradle(cot,clock,bpm)
   arms.calibrate(cot)
   const controls=group(scene)
   const project=instrumentDeck(controls,clock,bpm)
-  const chart=projectedChart(controls,panels.chart)
   const map=group(scene,1.91,1.613,-2.49)
   map.rotation.y=-.36
   const mapPanel=display(map,terrain,.478,0,0,0)
@@ -95,8 +93,26 @@ export function build(scene,clock,profile,bpm,panels,earth,terrain,lighting){
     const footprint=mesh(hall,new T.PlaneGeometry(w,d),shade,x,.004,z)
     footprint.rotation.set(-Math.PI/2,underCot?cot.rotation.y:0,0,'YXZ')
   }
-  mesh(rover,new T.PlaneGeometry(1.008,1.008),occlusion,0,-.036,0).rotation.x=-Math.PI/2
+  const contact=mesh(rover,new T.PlaneGeometry(1.008,1.008),occlusion,0,-.036,0)
+  contact.rotation.x=-Math.PI/2
+  contact.userData.ignoreHit=true
   const devices=[pod,desk,camera,cot,controls,map,rover]
+  // Keep rig indices stable for lighting, the guided tour and ride cameras.
+  // The two desk displays are independent pick targets.
+  const exhibits=[[pod,controls],[album],[camera],[cot,arms.dock],[status],[map],[rover],
+    ...['outside-view','panorama','mie-emblem','orrery','botanical-projector']
+      .map(name=>[hall.getObjectByName(name)])]
+  // Only the hit test sees these soft volumes. A tap between the satellite
+  // rings or through a leaf cluster still belongs to the exhibit.
+  const pickOnly=new T.MeshBasicMaterial({visible:false,side:T.DoubleSide})
+  const ball=new T.SphereGeometry(1,16,10)
+  function pickVolume(index,y,w,h,d){
+    mesh(exhibits[index][0],ball,pickOnly,0,y,0).scale.set(w,h,d)
+  }
+  pickVolume(10,.224,.18,.161,.17)
+  pickVolume(11,1.5,.79,.62,.77)
+  pickVolume(11,.69,.14,.69,.14)
+  pickVolume(11,.17,.32,.21,.32)
   const actuators=[0,1.54,1.74,0,2.17].map(seconds=>seconds&&servo(seconds))
   const direction=servo(.55)
   let position=0
@@ -118,7 +134,7 @@ export function build(scene,clock,profile,bpm,panels,earth,terrain,lighting){
     const weights=actuators.map((step,i)=>step&&step(i===current?1:0,dt,instant))
     milk.update(dt,current<0,instant)
     // Hold the rendezvous point during the dolly. Other equipment stays live.
-    if(!boarding)Object.assign(patrolState,drive(dt,current>=0,instant,ride!==0,milk.working,input?.command))
+    if(!boarding&&current!==6)Object.assign(patrolState,drive(dt,current>=0,instant,ride!==0,milk.working,input?.command))
     // Observe the working area, not every oscillation of the wrist.
     patrolState.warming=milk.warming
     const nearby=ride&&['desk','rack'].includes(patrolState.shot?.station)
@@ -130,7 +146,7 @@ export function build(scene,clock,profile,bpm,panels,earth,terrain,lighting){
     patrolState.hand.lerp(filteredHand,1-Math.exp(-dt*2.7))
     const {station}=patrolState
     const visit=current<0?walkFocus||station:''
-    const active=emit(current===4||current===0?1:visit==='island'?.87:0,dt,instant)
+    const active=emit(current===0?1:visit==='island'?.87:0,dt,instant)
     if(active>0&&!awake)delay=stagger(.07,.108)
     awake=active>0
     project(active,delay)
@@ -154,17 +170,15 @@ export function build(scene,clock,profile,bpm,panels,earth,terrain,lighting){
     album.position.z=-.413+weights[1]*.719
     album.position.y=.105+.32*weights[1]
     album.position.x=-.382*(1-weights[1])
-    telescope(album.position)
+    telescope[0](album.position)
     album.scale.setScalar(.18+.182*weights[1])
+    status.position.set(.309-.21*weights[4],.112+.30*weights[4],-.412+.718*weights[4])
+    status.rotation.y=-.094*(1-weights[4])
+    telescope[1](status.position)
+    status.scale.setScalar(.157+.205*weights[4])
     const lifting=position>.012&&position<.994
     aimHead(dt,current<0,weights[2],instant,rover,milk,lifting?support:null,ride===2,input?.gimbal)
-    film.position.z=.092+.082*weights[2]
-    film.position.y=1.50+.47*(1-weights[2])
-    chart(ease(weights[4],.40,.97))
-    const reveal=ease(weights[2],.28,.95)
-    film.visible=reveal>.003
-    film.scale.setScalar(.397*Math.max(.001,reveal))
     updateCradle(time,position)
   }
-  return {hall,devices,animate,milk,arms,patrolState}
+  return {hall,devices,exhibits,animate,milk,arms,patrolState}
 }

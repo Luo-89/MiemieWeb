@@ -96,26 +96,34 @@ export const planetShader=`
   }
 `
 
-// The curved glass samples one continuous sky from the actual viewing ray.
-export const cornerSky=`
+// A single orbital environment, sampled by world direction on both glazing
+// meshes and by the mirrored camera. Only the ground moves under the stars.
+export const orbitalSky=`
   uniform sampler2D sky;
   uniform float clock;
   varying vec3 P;
   ${planetShader}
+  vec3 ground(float u,float h){
+    float x=clamp(u,.002,.998);
+    float limb=.46-.36*(x-.5)*(x-.5);
+    return texture2D(sky,vec2(x,clamp(limb+.31*atan(7.6*h),.003,.997))).rgb;
+  }
   void main(){
     vec3 d=normalize(P-cameraPosition);
-    float az=atan(d.z,-d.x),el=asin(d.y);
-    float t=az-.68;
-    float h=el-.094+.081*t+.116*t*t;
-    float u=.52+.312*atan(t*1.64);
-    float limb=.46-.29*(u-.49)*(u-.49);
-    float v=limb+.315*atan(5.1*h);
-    float drift=.034*sin(.065*clock)*(1.-smoothstep(-.07,.008,h));
-    vec3 skyColor=texture2D(sky,clamp(vec2(u+drift,v),.002,.998)).rgb;
-    vec3 c=skyColor*mix(vec3(.52,.77,1.09),vec3(.94,1.06,1.27),smoothstep(-.12,.012,h));
-    c+=vec3(.054,.176,.38)*exp(-abs(h)*42.);
-    c+=vec3(.28,.59,.99)*exp(-abs(h-.005)*132.-abs(t+.18)*6.);
-    c=mix(c,skyColor*vec3(.74,.99,1.46)+vec3(.001,.003,.009),smoothstep(.017,.075,h));
+    // Longitude increases to the right across the entire port wall.
+    float lon=atan(-d.z,-d.x);
+    float h=asin(clamp(d.y,-1.,1.))-.15+.105*(lon-.115)*(lon-.115);
+    float u=.50+.32*atan(1.29*lon);
+    vec3 stars=ground(u,h)*vec3(.71,.96,1.36)+vec3(.001,.003,.009);
+    // Overlap two ends of the source strip, avoiding any backwards cycle.
+    float track=.83*fract((.052+.389*lon-.0018*clock)/.83);
+    vec3 surface=mix(ground(track+.83,h),ground(track,h),smoothstep(0.,.17,track));
+    vec3 c=surface*mix(vec3(.43,.68,1.02),vec3(1.03,1.12,1.28),smoothstep(-.11,.01,h));
+    c=mix(c,stars,smoothstep(.004,.043,h));
+    c+=vec3(.057,.18,.42)*exp(-abs(h)*54.);
+    c+=vec3(.32,.62,1.)*exp(-abs(h-.004)*145.-abs(lon-1.15)*8.);
+    c=body(c,d,-.402,.053,.0136,vec3(.36,.524,.74),clock*.009);
+    c=body(c,d,-.334,.041,.0058,vec3(.438,.406,.372),clock*.003);
     c=body(c,d,-1.942,.209,.039,vec3(.49,.63,.78),clock*.006);
     c=body(c,d,-2.667,.136,.016,vec3(.67,.59,.46),clock*.009);
     gl_FragColor=vec4(c,1.);

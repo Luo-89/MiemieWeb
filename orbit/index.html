@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#040c18">
   <title>咩咩的成长舱 · 轨道展厅</title>
   <link rel="icon" href="../orbit.svg">
-  <link rel="stylesheet" href="./gallery.css?v=clean-1">
+  <link rel="stylesheet" href="./gallery.css?v=archive-1">
   <link rel="preload" href="./earth.png" as="image" crossorigin>
   <link rel="preload" href="./memories.png" as="image" crossorigin>
   <link rel="preload" href="./relief.bin" as="fetch" crossorigin>
@@ -15,6 +15,7 @@
   <script src="../assets/scene.js?v=4" defer></script>
   <script type="importmap">
     {"imports":{
+      "./exhibits.js":"./exhibits.js?v=archive-1",
       "./showcase.js":"./showcase.js?v=steady-2",
       "./optics.js":"./optics.js?v=arrival-1",
       "./walk.js":"./walk.js?v=cruise-1",
@@ -25,21 +26,21 @@
       "./infant.js":"./infant.js?v=arrival-1",
       "./devices.js":"./devices.js?v=arrival-1",
       "./ride-input.js":"./ride-input.js?v=transfer-1",
-      "./cabin.js":"./cabin.js?v=digital-life-2",
-      "./transfer.js":"./transfer.js?v=digital-life-2",
-      "./lookout.js":"./lookout.js?v=digital-life-2",
+      "./cabin.js":"./cabin.js?v=archive-1",
+      "./transfer.js":"./transfer.js?v=archive-1",
+      "./lookout.js":"./lookout.js?v=archive-1",
       "./canopy.js":"./canopy.js?v=digital-life-2",
-      "./exterior.js":"./exterior.js?v=panorama-1",
-      "./workbay.js":"./workbay.js?v=aisle-1",
+      "./exterior.js":"./exterior.js?v=archive-1",
+      "./workbay.js":"./workbay.js?v=archive-1",
       "./driving.js":"./driving.js?v=aisle-1",
       "./actuators.js":"./actuators.js?v=aisle-1",
       "./vehicle-camera.js":"./vehicle-camera.js?v=aisle-1",
       "./equipment.js":"./equipment.js?v=warmer-1",
-      "./station.js":"./station.js?v=cruise-1",
+      "./station.js":"./station.js?v=archive-1",
       "./ride.js":"./ride.js?v=warmer-1"
     }}
   </script>
-  <link rel="modulepreload" href="./gallery.js?v=clean-1">
+  <link rel="modulepreload" href="./gallery.js?v=archive-1">
   <script type="module">
     const loading=document.querySelector('#loading')
     const status=loading.querySelector('[role=status]')
@@ -53,7 +54,7 @@
       loading.querySelector('output').textContent='0'+n+' / 08'
     }
     try{
-      const gallery=await import('./gallery.js?v=clean-1')
+      const gallery=await import('./gallery.js?v=archive-1')
       await gallery.start(phase)
       phase(8,'舱内视图已就绪')
       loading.classList.add('ready')
@@ -99,20 +100,12 @@
       <div class="hint"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6V10"/></svg><span id="tip">拖动漫游 · 点击设备</span></div>
       <div class="date"><span class="key" id="until">距离咩咩的数字生命诞生还有</span><strong id="countdown"></strong></div>
     </div>
-    <nav id="mobile" hidden aria-label="展厅设备"></nav>
   </section>
   <section id="focus" hidden>
-    <div id="inspect" role="group" aria-label="培养舱观察位置" hidden></div>
-    <div id="caption" aria-live="polite">
-      <div id="kind"></div>
+    <div id="caption" aria-live="polite" aria-atomic="true">
+      <div id="kind" lang="en"></div>
       <h1></h1>
       <p></p>
-      <div id="controls"></div>
-    </div>
-    <div class="switch">
-      <button aria-label="上一台设备" id="prev"><svg viewBox="0 0 24 24"><path d="M15 5L8 12 15 19"/></svg></button>
-      <div id="index"></div>
-      <button aria-label="下一台设备" id="next"><svg viewBox="0 0 24 24"><path d="M9 5L16 12 9 19"/></svg></button>
     </div>
   </section>
   <section id="ride" aria-label="巡航观察" hidden>
@@ -158,6 +151,5 @@
     <nav><a href="../">返回主页</a><a id="retry" href="./" hidden>重新加载</a></nav>
   </div>
   <video muted playsinline preload="metadata" hidden></video>
-  <input type="file" hidden accept="video/*">
 </body>
 </html>

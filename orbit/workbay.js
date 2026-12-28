@@ -144,15 +144,17 @@ export function consoleBay(desk){
     disk(bracket,steel,.032,0,.079)
   }
   consolidate(fixed)
-  const anchor=new T.Vector3(-.382,.105,-.44)
-  const link=box(desk,tungsten,.036,.037,1,0,0,0,.005)
   const direction=new T.Vector3(),axis=new T.Vector3(0,0,1)
-  return position=>{
-    direction.subVectors(position,anchor)
-    link.position.copy(anchor).addScaledVector(direction,.5)
-    link.scale.z=direction.length()
-    link.quaternion.setFromUnitVectors(axis,direction.normalize())
-  }
+  return [[-.382,.105],[.309,.112]].map(([x,y])=>{
+    const anchor=new T.Vector3(x,y,-.44)
+    const link=box(desk,tungsten,.036,.037,1,0,0,0,.005)
+    return position=>{
+      direction.subVectors(position,anchor)
+      link.position.copy(anchor).addScaledVector(direction,.5)
+      link.scale.z=direction.length()
+      link.quaternion.setFromUnitVectors(axis,direction.normalize())
+    }
+  })
 }
 
 // Rounded sections swept up the inclined seat spine, with a narrow waist
