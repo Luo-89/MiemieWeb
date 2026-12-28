@@ -10,7 +10,7 @@ body>#view:active{cursor:grabbing}
 header{position:fixed;top:max(3.8vh,env(safe-area-inset-top));inset-inline:3.4vw;display:flex;align-items:center;gap:14px;z-index:2}
 .brand{display:flex;gap:10px;align-items:center;margin-right:auto;pointer-events:auto;color:inherit;text-decoration:none;min-height:44px}
 .brand:is(:hover,:focus-visible){color:#a3e6ff}
-.brand>svg{flex:none}
+header:has(#back:not([hidden])) .brand div{display:none}
 .brand img{width:46px;filter:drop-shadow(0 0 9px #51c9ff66)}
 .brand strong{display:block;font-size:clamp(18px,1.6vw,25px);font-weight:500;letter-spacing:.15em}
 .brand small{display:block;letter-spacing:.32em;color:#8cc8e9;font:11px/1.2 "Trebuchet MS",sans-serif;letter-spacing:.32em;margin-top:6px}
@@ -36,7 +36,7 @@ svg{width:19px;height:19px;color:#afeaff;fill:none;stroke:currentColor;stroke-wi
 
 #mobile{display:none}
 #focus{background:linear-gradient(transparent 67%,#000819db 95%)}
-#back{position:absolute;left:3.5vw;top:15vh}
+#back{font-size:14px}
 #caption{position:absolute;bottom:5vh;left:50%;translate:-50%;width:min(660px,70%);text-align:center;text-shadow:0 2px 12px #000}
 #kind{font-size:13px;color:#86e8ff;letter-spacing:.25em}
 h1{font-size:clamp(22px,2vw,33px);letter-spacing:.13em;margin:9px 0 6px;font-weight:500}
@@ -80,21 +80,20 @@ p{margin:0;color:#c3dcee;font-size:14px;line-height:1.8}
   .brand{gap:8px}.brand img{width:33px}.brand strong{font-size:16px}.brand small{font-size:8px}
   button{min-height:36px;padding:0 12px;font-size:13px}
   #tour{font-size:12px;gap:5px}#full{width:36px}
-  .status{inset:auto 5vw calc(10vh + 40px)}
+  .status{inset:auto 5vw max(4vh,env(safe-area-inset-bottom))}
   .age,.date{width:auto}.status strong{font-size:17px}.key,.status b{font-size:11px}.status b{margin:0 3px}
   #mobile{position:absolute;display:flex;justify-content:center;width:100%;bottom:max(4vh,env(safe-area-inset-bottom));gap:1.2vw}
   #mobile button{padding:0 2.15vw;font-size:clamp(11px,3.3vw,15px);letter-spacing:.02em}
   #focus{background:linear-gradient(transparent 49%,#000819e6 75%)}
   #caption{bottom:12vh;width:94%}
   .switch{right:50%;translate:50%;bottom:max(2.5vh,env(safe-area-inset-bottom))}
-  #back{top:12vh;left:5vw}
   h1{font-size:21px}p{font-size:13px}
   #controls{gap:6px}
 }
 @media(max-height:550px){
   header{top:10px}.status{bottom:9px}.brand img{width:30px}.brand strong{font-size:15px}.brand small,.hint{display:none}
   .status strong{font-size:15px}.key{font-size:10px}
-  #back{top:18vh}#caption{bottom:2vh;width:56%}
+  #caption{bottom:2vh;width:56%}
   #kind{display:none}h1{font-size:17px;margin:0}p{font-size:12px}
   #controls{margin-top:3px}#controls button{min-height:29px;font-size:12px}
   .switch{bottom:3vh;right:3vw;translate:none;gap:5px}
@@ -117,7 +116,7 @@ p{margin:0;color:#c3dcee;font-size:14px;line-height:1.8}
   .brand{gap:5px}
   #full{width:32px}
 }
-@media(max-width:360px){.brand img{display:none}#mobile button{padding:0 1.5vw}}
+@media(max-width:360px){#mobile button{padding:0 1.5vw}}
 @media(prefers-reduced-motion:reduce){button,.shading:after{transition:none}}
 #inspect{position:absolute;display:flex;gap:4px;top:max(3.8vh,env(safe-area-inset-top));left:50%;translate:-50% 0;padding:3px;background:#03101fbd;border:1px solid #7eb0d457;border-radius:25px}
 #inspect button{border:none;min-height:34px;font-size:13px;background:transparent;backdrop-filter:none}
@@ -125,9 +124,8 @@ p{margin:0;color:#c3dcee;font-size:14px;line-height:1.8}
 @media(max-width:1200px){
   #inspect{top:max(11vh,66px);left:auto;right:4vw;translate:0}
   #inspect button{min-height:29px;padding:0 12px;font-size:12px}
-  #back{top:max(11vh,66px)}
 }
-@media(max-height:550px){#inspect,#back{top:55px}}
+@media(max-height:550px){#inspect{top:55px}}
 #board{font-size:14px}
 #ride{position:fixed;inset:0;pointer-events:none}
 #exitRide{position:absolute;left:3.4vw;top:max(13vh,77px)}
@@ -146,7 +144,7 @@ p{margin:0;color:#c3dcee;font-size:14px;line-height:1.8}
   .rideBar{max-width:98vw}
   #subject{font-size:12px}
 }
-@media(max-width:400px){.brand img{display:none}#board,#tour{padding:0 7px}}
+@media(max-width:400px){#board,#tour{padding:0 7px}}
 @media(max-width:350px){.rideBar button{padding:0 6px;font-size:12px}}
 @media(max-width:335px){.brand strong{font-size:12px;letter-spacing:0}}
 @media(max-height:550px){
@@ -192,12 +190,10 @@ p{margin:0;color:#c3dcee;font-size:14px;line-height:1.8}
 #sound[data-state=playing] svg{color:#85f4ea;filter:drop-shadow(0 0 4px #59ffec99)}
 #walking{position:fixed;inset:auto 4vw max(5vh,env(safe-area-inset-bottom));pointer-events:none;display:flex;align-items:end;justify-content:space-between}
 #walking span{position:absolute;bottom:0;left:50%;translate:-50%;color:#d0ecff;white-space:nowrap;text-shadow:0 1px 6px #000;font-size:13px}
-#cruise{position:absolute;left:50%;translate:-50%;bottom:32px;min-height:44px;white-space:nowrap;font-size:14px;touch-action:manipulation}
+#cruise{font-size:14px;white-space:nowrap;touch-action:manipulation}
 #cruise[aria-pressed=true]{color:#c9fff7;border-color:#73ead9bb;background:linear-gradient(120deg,#15484fea,#062631eb);box-shadow:0 0 16px #33ded62b}
 #cruise[aria-pressed=true] svg{color:#8bf9e8}
-@media(pointer:coarse),(max-width:760px),(max-aspect-ratio:6/5){
- #cruise{position:static;translate:none;align-self:center;min-height:46px;gap:6px;padding:0 13px;font-size:13px}
-}
+@media (hover:hover) and (pointer:fine) and (not (any-pointer:coarse)){#walking #walkPad{display:none}}
 #walkPad,.altitude button{pointer-events:auto;touch-action:none}
 #walkPad{width:102px;height:102px;border-radius:50%;border:1px solid #a6dfff72;background:radial-gradient(#04152855,#061525bb);display:grid;place-items:center}
 #walkPad i{border:1px solid #92ebffb8;background:#5fd9ff47;box-shadow:0 0 12px #61ceff45;width:35px;height:35px;border-radius:50%}
@@ -210,12 +206,13 @@ p{margin:0;color:#c3dcee;font-size:14px;line-height:1.8}
 #timeline{height:2px;display:block;background:#8feaff}
 @media(max-width:980px){
  header{gap:6px;inset-inline:3vw}
- #walk,#board,#tour{padding:0 10px}
+ #walk,#board,#tour,#cruise,#back{padding:0 10px}
  #walk svg,#board svg{display:none}
  .brand small{display:none}
 }
 @media(max-width:760px),(max-aspect-ratio:6/5){
- #walk,#board,#tour{font-size:12px;padding:0 8px}
+ #walk,#board,#tour,#cruise,#back{font-size:12px;padding:0 10px}
+ #cruise svg{display:none}
  #sound,#full{width:34px;min-height:36px}
  #walking span{display:none}
  #show{gap:2px}
@@ -224,16 +221,16 @@ p{margin:0;color:#c3dcee;font-size:14px;line-height:1.8}
 @media(max-width:540px){
  .brand div{display:none}
  .brand img{display:block;width:29px}
- #walk,#board,#tour{letter-spacing:0}
+ #walk,#board,#tour,#cruise,#back{letter-spacing:0}
 }
 @media(max-width:367px){
- .brand img{display:none}
  header{gap:3px}
- #walk,#board,#tour{padding:0 6px}
+ #walk,#board,#tour,#cruise,#back{padding:0 6px}
 }
 @media(pointer:coarse){
  body{overscroll-behavior:none}
- button,.brand{touch-action:manipulation;white-space:nowrap}
+ button,.brand{touch-action:manipulation;white-space:nowrap;-webkit-tap-highlight-color:transparent}
+ header button:active{background:#16476b;border-color:#89dcff}
  header{left:max(2vw,env(safe-area-inset-left));right:max(2vw,env(safe-area-inset-right));top:max(9px,env(safe-area-inset-top))}
  header button,#sound,#full,#mobile button,#show button,#controls button,.rideBar button{min-height:42px}
  #sound,#full{width:40px;padding:0;flex-shrink:0}
@@ -243,16 +240,14 @@ p{margin:0;color:#c3dcee;font-size:14px;line-height:1.8}
  #show select{font-size:16px;min-height:40px;max-width:min(50vw,calc(100vw - 166px))}
  #mobile{display:grid;grid-template-columns:1.2fr repeat(5,1fr);position:absolute;inset:auto 3% max(12px,env(safe-area-inset-bottom));width:94%;gap:4px}
  #mobile button{font-size:clamp(12px,3.3vw,15px);letter-spacing:0;padding:0}
- .status{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 58px)}
+ .status{bottom:max(3.5vh,calc(12px + env(safe-area-inset-bottom)))}
  #caption{bottom:calc(64px + env(safe-area-inset-bottom))}
- #back,#inspect{top:calc(max(9px,env(safe-area-inset-top)) + 52px)}
- #back,#inspect button{min-height:38px}
+ #inspect{top:calc(max(9px,env(safe-area-inset-top)) + 52px)}
+ #inspect button{min-height:38px}
  #inspect button{padding:0 10px}
 }
 @media(pointer:coarse) and (max-width:380px){
- .brand img{display:none}
- #walk,#board,#tour{padding:0 5px}
- #sound,#full{width:36px}
+ #walk,#board,#tour,#cruise{padding:0 7px}
  header{gap:3px}
  #controls button{padding:0 8px}
 }
@@ -262,7 +257,7 @@ p{margin:0;color:#c3dcee;font-size:14px;line-height:1.8}
 @media(pointer:coarse) and (orientation:landscape) and (max-height:550px){
  .status,.brand div{display:none}
  #caption{bottom:max(7px,env(safe-area-inset-bottom));width:55%}
- #back,#exitRide,#pilot{left:max(3.5vw,env(safe-area-inset-left))}
+ #exitRide,#pilot{left:max(3.5vw,env(safe-area-inset-left))}
  #inspect,.rideTools,.switch{right:max(3.5vw,env(safe-area-inset-right))}
  .switch,.rideBar,#pilot{bottom:max(9px,env(safe-area-inset-bottom))}
  #controls button,.rideBar button{padding:0 9px}

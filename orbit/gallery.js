@@ -63,7 +63,7 @@ const load=src=>new T.TextureLoader().loadAsync(src)
 const painted=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
 export async function start(report){
   // A previously cached entry page may predate the pilot controls.
-  if(!$('#joystick')||!$('#driver')||!$('#armReadout')||!$('#cruise')){
+  if(!$('#joystick')||!$('#driver')||!$('#armReadout')||!$('header #cruise')){
     const url=new URL(location.href)
     if(!url.searchParams.has('refresh')){
       url.searchParams.set('refresh',Date.now())
@@ -164,18 +164,21 @@ export async function start(report){
     describe()
   }))
   function homeState(){
-    if(!showing&&!auto)$('#tour span').textContent=current>=0?'展项演示':'自动导览'
+    // Keep the unfinished panels mounted for direct in-scene interactions.
+    // Only the header and the movement pad are exposed in this presentation.
+    const closeUp=current>=0||!!ride
+    if(!showing&&!auto)$('#tour span').textContent='自动导览'
     $('#walking').hidden=!walking
-    $('#show').hidden=!showing
-    $('#walk').hidden=!!ride
+    $('#walk').hidden=closeUp
+    $('#tour').hidden=closeUp||walking
+    cruiseButton.hidden=!walking
     $('#walk').setAttribute('aria-pressed',walking)
     $('#walk span').textContent=walking?'回到入口':'自由漫游'
     $('#walk').title=walking?'回到入口':'进入自由漫游'
-    $('#back').lastChild.textContent=resumeWalk?'返回漫游':'全景'
+    $('#back').hidden=!closeUp
+    $('#back').lastChild.textContent=resumeWalk?'返回漫游':'返回全景'
     inspect.hidden=current!==0
-    $('#board').hidden=current!==-1||!!ride||showing
-    $('#overview').hidden=current>=0||!!ride||walking||showing
-    $('#ride').hidden=!ride
+    $('#overview').hidden=closeUp||walking||showing
     $('#chase').setAttribute('aria-pressed',ride===1&&!inputRide.firstPerson)
     $('#driver').setAttribute('aria-pressed',ride===1&&inputRide.firstPerson)
     $('#monitor').setAttribute('aria-pressed',ride===2)
@@ -230,7 +233,7 @@ export async function start(report){
       if(Math.abs(eye.x)>limit)eye.sub(dest).multiplyScalar(limit/Math.abs(eye.x)).add(dest)
       eye.y=T.MathUtils.clamp(eye.y,.46,2.68)
     }
-    return {pos:eye,aim:dest,offset:compact.matches?.073:.066,zoom}
+    return {pos:eye,aim:dest,offset:0,zoom}
   }
   function tour(on){
     auto=on
@@ -368,7 +371,6 @@ export async function start(report){
     current=i
     homeState()
 
-    $('#focus').hidden=i<0
     if(i>=0) describe()
     if(i===2)playFilm()
   }
@@ -453,7 +455,6 @@ export async function start(report){
       if(current===2){video.pause();panels.frame(true)}
       leaveExhibit()
       current=-1
-      $('#focus').hidden=true
     }
     captureCamera()
     walking=true
@@ -476,7 +477,6 @@ export async function start(report){
     leaveExhibit()
     if(current===2)video.pause()
     current=-1
-    $('#focus').hidden=true
     $('#freeze').textContent='暂停'
     showing=true
     seek(0)
