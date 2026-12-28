@@ -129,7 +129,7 @@ export async function start(report){
     const item=exhibits[index]
     $('#kind').textContent=item.code
     $('#caption h1').textContent=item.name
-    $('#caption p').textContent=ride===1?'巡航链路已接通。拖动环视舱内，松手后镜头会逐渐回到巡航方向。':item.description
+    $('#caption p').textContent=ride===1?'慢慢走，沿途都是你的故事。':item.description
   }
   function homeState(){
     const closeUp=current>=0||!!ride

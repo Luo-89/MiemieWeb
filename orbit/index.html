@@ -15,32 +15,32 @@
   <script src="../assets/scene.js?v=4" defer></script>
   <script type="importmap">
     {"imports":{
-      "./exhibits.js":"./exhibits.js?v=archive-1",
+      "./exhibits.js":"./exhibits.js?v=starlight-1",
       "./showcase.js":"./showcase.js?v=steady-2",
-      "./optics.js":"./optics.js?v=arrival-1",
+      "./optics.js":"./optics.js?v=starlight-1",
       "./walk.js":"./walk.js?v=cruise-1",
       "./cruise.js":"./cruise.js?v=cruise-1",
       "./aisle.js":"./aisle.js?v=cruise-1",
       "./avoidance.js":"./avoidance.js?v=glide-1",
-      "./hardware.js":"./hardware.js?v=arrival-1",
+      "./hardware.js":"./hardware.js?v=starlight-1",
       "./infant.js":"./infant.js?v=arrival-1",
       "./devices.js":"./devices.js?v=arrival-1",
       "./ride-input.js":"./ride-input.js?v=transfer-1",
       "./cabin.js":"./cabin.js?v=archive-1",
-      "./transfer.js":"./transfer.js?v=archive-1",
+      "./transfer.js":"./transfer.js?v=starlight-1",
       "./lookout.js":"./lookout.js?v=archive-1",
       "./canopy.js":"./canopy.js?v=digital-life-2",
       "./exterior.js":"./exterior.js?v=archive-1",
-      "./workbay.js":"./workbay.js?v=archive-1",
+      "./workbay.js":"./workbay.js?v=starlight-1",
       "./driving.js":"./driving.js?v=aisle-1",
       "./actuators.js":"./actuators.js?v=aisle-1",
       "./vehicle-camera.js":"./vehicle-camera.js?v=aisle-1",
       "./equipment.js":"./equipment.js?v=warmer-1",
-      "./station.js":"./station.js?v=archive-1",
+      "./station.js":"./station.js?v=starlight-1",
       "./ride.js":"./ride.js?v=warmer-1"
     }}
   </script>
-  <link rel="modulepreload" href="./gallery.js?v=archive-2">
+  <link rel="modulepreload" href="./gallery.js?v=starlight-1">
   <script type="module">
     const loading=document.querySelector('#loading')
     const status=loading.querySelector('[role=status]')
@@ -54,7 +54,7 @@
       loading.querySelector('output').textContent='0'+n+' / 08'
     }
     try{
-      const gallery=await import('./gallery.js?v=archive-2')
+      const gallery=await import('./gallery.js?v=starlight-1')
       await gallery.start(phase)
       phase(8,'舱内视图已就绪')
       loading.classList.add('ready')

@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js'
 import {roverScale} from './driving.js'
-import {group,mesh,box,disk,ring,black,night,steel,blue,ice,glow,paint,TAU} from './hardware.js'
+import {group,mesh,box,disk,ring,black,night,steel,blue,ice,glow,panelGlow,paint,texture,TAU} from './hardware.js'
 import {consolidate} from './laboratory.js'
 import {bolt,drum,strut} from './equipment.js'
 
@@ -36,6 +36,19 @@ function finish(color,roughness,metalness,gain,mobile=false){
       vec3 response=.654*outgoingLight/(1.+.36*outgoingLight)+gain*.918*localCards;
       vec2 grainUV=part.xy+vec2(.42,.17)*part.z;
       #else
+      // Integrate the narrow light cards over the reflected pixel cone.
+      // On an unresolved bevel keep a broad satin return instead of a
+      // sequence of full-intensity, single-pixel mirror glints.
+      float cone=length(fwidth(n));
+      float resolved=1./(1.+62.*cone*cone);
+      float blend=1.-resolved;
+      float tint=.15+.84*sqrt(diffuseColor.g);
+      float wash=.53+.34*n.y+.23*hatch+.55*band((P.y-.716)*12.);
+      vec3 soft=vec3(.086,.101,.135)*tint*wash;
+      cards=mix(soft,cards,resolved);
+      vec3 spec=reflectedLight.directSpecular+reflectedLight.indirectSpecular;
+      vec3 stable=spec/(1.+spec*(.64+5.2*blend));
+      vec3 base=outgoingLight-spec+mix(stable,soft*metalnessFactor,.57*blend);
       vec3 deskLight=fill*(hatch*.46+cold*.28)+key*.6*band((P.x+2.304)*14.);
       deskLight+=key*.684*band((P.x+2.64)*10.)*band((P.y-.817)*18.);
       deskLight+=fill*.828*band((P.x+3.31)*12.)*band((P.y-.817)*18.);
@@ -43,7 +56,7 @@ function finish(color,roughness,metalness,gain,mobile=false){
       deskCards+=vec3(.53,.69,1.)*.71*band((P.x+2.92)*12.)*band((P.z+1.354)*7.)*band((P.y-.763)*11.);
       float upper=band((P.y-1.164)*21.)*.74+band((P.y-.703)*43.)*.56;
       vec3 frost=vec3(.33,.588,1.)*upper*band((P.x+2.05)*2.1);
-      vec3 desk=outgoingLight+frost*(.089+.203*smoothstep(.0,.68,n.y));
+      vec3 desk=base+frost*(.089+.203*smoothstep(.0,.68,n.y));
       float shoulder=band((P.x+2.052)*6.8)*band((P.y-1.149)*13.)*band((P.z+.647)*5.);
       float rimLight=pow(1.-clamp(dot(normalize(cameraPosition-P),n),0.,1.),1.69);
       desk+=vec3(.38,.586,1.)*shoulder*(.063+rimLight*.81);
@@ -52,7 +65,9 @@ function finish(color,roughness,metalness,gain,mobile=false){
       vec3 response=desk*.743+gain*deskCards;
       vec2 grainUV=P.xy;
       #endif
-      float grain=fract(sin(dot(floor(grainUV*vec2(21.,832.)),vec2(37.237,71.3)))*19482.);
+      vec2 brush=grainUV*vec2(21.,832.);
+      float grain=fract(sin(dot(floor(brush),vec2(37.237,71.3)))*19482.);
+      grain=mix(grain,.5,smoothstep(.35,1.2,length(fwidth(brush))));
       float occlusion=.57+.43*smoothstep(.012,.18,P.y);
       outgoingLight=response*occlusion*(.98+.039*grain);
       #include <opaque_fragment>`)
@@ -67,7 +82,7 @@ function turn(g,m,points){
 }
 function leds(g,x,y,z,n,step=.023){
   for(let i=0;i<n;i++)box(g,i%4===0?pin:azure,.013,.007,.004,x+(i-(n-1)/2)*step,y,z)
-  glow(g,x,y,z+.006,n*step*1.75,.068,0x1c91ff,.92)
+  panelGlow(g,x,y,z+.003,n*step*1.75,.064,0x1c91ff,.69)
 }
 function cabinet(g){
   // Independently latched electronics cartridges inside the left bulkhead.
@@ -109,11 +124,24 @@ function keyboard(g){
     for(let i=0;i<15;i++){
       if(j===4&&i>3&&i<10)continue
       const space=i===3&&j===4
-      const x=space?-.016:.032*(i-7),z=.036*j-.107
-      box(tray,tungsten,space?.22:.029,.014,.031,x,.048,z,.003)
-      if(!space)box(tray,(i+j)%5?blue:ice,.009,.001,.003,x,.055,z)
+      const x=space?-.032:.032*(i-7),z=.036*j-.107
+      box(tray,tungsten,space?.221:.029,.014,.031,x,.048,z,.003)
     }
   }
+  // Print the luminous marks together, so the mip chain integrates even
+  // a fraction of a stroke instead of alternating lit and unlit pixels.
+  const legends=texture(1024,512,c=>{
+    c.scale(2000,2000)
+    for(let j=0;j<5;j++)for(let i=0;i<15;i++){
+      if(j===4&&i>=3&&i<10)continue
+      c.fillStyle=(i+j)%5?'#669bc2':'#c1e4ff'
+      c.fillRect(.256+.032*(i-7)-.005,.054+.036*j,.01,.004)
+    }
+  })
+  const keys=mesh(tray,new T.PlaneGeometry(.512,.256),new T.MeshBasicMaterial({
+    map:legends,transparent:true,depthWrite:false,blending:T.AdditiveBlending
+  }),0,.0556,-.035)
+  keys.rotation.x=-Math.PI/2
   box(tray,gun,.454,.009,.056,0,.046,.096,.003)
   box(tray,azure,.297,.002,.004,0,.051,.109)
   for(const s of [-1,1])box(tray,ice,.013,.009,.012,s*.259,.035,.185)

@@ -48,6 +48,7 @@ function interior(hall,earth,clock,schedule){
 // A small display animates out of a standby position on device selection.
 function display(root,map,scale,x,y,z){
   const panel=group(root,x,y,z)
+  panel.userData.articulated=true
   panel.scale.setScalar(scale)
   monitor(group(panel,0,-2.52,0),map)
   return panel

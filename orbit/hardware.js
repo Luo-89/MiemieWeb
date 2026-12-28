@@ -61,6 +61,16 @@ export function glow(parent,x,y,z,w,h,color=0x329fff,opacity=.6) {
   s.renderOrder=8
   return s
 }
+// Flush indicators need a halo parallel to the housing. A camera-facing
+// sprite would cut through the panel as the camera moves past it.
+export function panelGlow(parent,x,y,z,w,h,color,opacity){
+  const material=new T.MeshBasicMaterial({map:halo,color,opacity,transparent:true,
+    blending:T.AdditiveBlending,depthWrite:false})
+  const light=mesh(parent,new T.PlaneGeometry(w,h),material,x,y,z)
+  light.renderOrder=8
+  light.userData.ignoreHit=true
+  return light
+}
 export function lamp(parent,x,y,z,color,intensity,distance) {
   return place(parent,new T.PointLight(color,intensity,distance,1.6),x,y,z)
 }
@@ -225,7 +235,9 @@ export function batch(root) {
   root.updateWorldMatrix(true,true)
   const inverse=root.matrixWorld.clone().invert(), buckets=new Map()
   root.traverse(obj=>{
-    if(obj.geometry!==boxShape||obj.material.transparent) return
+    // A child screen may already own a batch. Re-batching it as a single
+    // unit cube would discard its individual LED transforms.
+    if(obj.isInstancedMesh||obj.geometry!==boxShape||obj.material.transparent) return
     for(let p=obj;p&&p!==root;p=p.parent)if(p.userData.articulated)return
     if(!buckets.has(obj.material)) buckets.set(obj.material,[])
     buckets.get(obj.material).push(obj)

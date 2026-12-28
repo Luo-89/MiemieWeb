@@ -466,27 +466,41 @@ export function lens(renderer,supersample=1){
     void main(){
       // Resolve the full HDR footprint before mapping highlights to the
       // display. Keep bloom and edge filtering in output-pixel units.
-      vec3 x=radiance(st,BASE_LOD);
+      // Opaque backlit markings provide their own local diffusion. Use
+      // their coverage to avoid pumping as bright text crosses mip cells.
+      vec4 center=textureLod(sceneLight,st,BASE_LOD);
+      vec3 x=any(isnan(center.rgb))||any(isinf(center.rgb))?vec3(0.):clamp(center.rgb,0.,32.);
+      float lensWeight=clamp(center.a,0.,1.);
       vec3 glow=radiance(st,2.+BASE_LOD)*.52+radiance(st,3.45+BASE_LOD)*.31
                +radiance(st,4.75+BASE_LOD)*.17;
       // Smooth subpixel specular spikes on bevels without carrying history
       // through a camera move or softening larger features of the displays.
       vec2 texel=exp2(BASE_LOD)/vec2(textureSize(sceneLight,0));
-      vec3 ew=radiance(st+vec2(texel.x,0),BASE_LOD)+radiance(st-vec2(texel.x,0),BASE_LOD);
-      vec3 ns=radiance(st+vec2(0,texel.y),BASE_LOD)+radiance(st-vec2(0,texel.y),BASE_LOD);
+      vec3 east=radiance(st+vec2(texel.x,0),BASE_LOD),west=radiance(st-vec2(texel.x,0),BASE_LOD);
+      vec3 north=radiance(st+vec2(0,texel.y),BASE_LOD),south=radiance(st-vec2(0,texel.y),BASE_LOD);
+      vec3 ew=east+west,ns=north+south;
       vec3 around=(ew+ns)*.25;
       float peak=dot(x-max(ew,ns)*.5,vec3(.25,.63,.12));
       vec3 c=mix(x,around,.136+.434*smoothstep(.024,.42,peak));
       #if SINGLE_SAMPLE
-        // Reuse the neighbours to soften staircase edges without blurring
-        // the low-contrast markings on the instruments.
-        float edge=dot(abs(x-around),vec3(.25,.63,.12));
-        c=mix(c,around,.31*smoothstep(.013,.096,edge));
+        // Trace high-contrast steps along their tangent on single-sample
+        // touch GPUs. Keep flat fields and narrow isolated marks sharp.
+        const vec3 luma=vec3(.25,.63,.12);
+        float edge=dot(abs(x-around),luma);
+        c=mix(c,around,.27*smoothstep(.013,.096,edge));
+        vec2 tangent=vec2(dot(north-south,luma),dot(west-east,luma));
+        float slope=max(abs(tangent.x),abs(tangent.y));
+        if(slope>.015){
+          vec2 span=.98*texel*tangent/slope;
+          vec3 line=.5*(radiance(st+span,BASE_LOD)+radiance(st-span,BASE_LOD));
+          float strength=smoothstep(.015,.082,slope)*smoothstep(.002,.025,edge);
+          c=mix(c,clamp(line,min(x,around),max(x,around)),.53*strength);
+        }
       #endif
       c=mix(c,radiance(st,1.12+BASE_LOD),.059);
-      c*=contact();
-      c+=min(max(glow-.062,0.),vec3(.83))*.233;
-      c+=min(max(radiance(st,5.5+BASE_LOD)-.108,0.),vec3(.67))*.067;
+      c*=mix(1.,contact(),lensWeight);
+      c+=min(max(glow-.062,0.),vec3(.83))*(.233*lensWeight);
+      c+=min(max(radiance(st,5.5+BASE_LOD)-.108,0.),vec3(.67))*(.067*lensWeight);
       if(opening>0.){
         vec4 door=textureLod(foreground,st,1.04)*.536+textureLod(foreground,st,1.82)*.404+textureLod(foreground,st,3.09)*.06;
         c=c*(1.-door.a*opening)+door.rgb*opening;

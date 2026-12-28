@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js'
-import {box,group,mesh,texture,glow,paint,ice,blue,black,night,steel,nickel,TAU} from './hardware.js'
+import {box,group,mesh,texture,glow,panelGlow,paint,ice,blue,black,night,steel,nickel,TAU} from './hardware.js'
 import {bolt,satin} from './equipment.js'
 import {lookout} from './lookout.js'
 import {projectedTree} from './canopy.js'
@@ -637,12 +637,18 @@ export function insignia(g,clock){
     oval(0,69,6,6,0,'#ad7144')
     archiveLettering(c)
   })
-  const face=new T.MeshStandardMaterial({map:art,roughness:.34,metalness:.34,emissiveMap:art,emissive:0xafafb0})
+  // The backlit artwork has its own luminance. Keep the moving cabin
+  // lights on the physical bezel, away from the tiny strokes and pupils.
+  art.anisotropy=8
+  const face=new T.MeshBasicMaterial({map:art})
   face.onBeforeCompile=s=>{
     s.uniforms.elapsed=clock
     s.fragmentShader='uniform float elapsed;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
       vec2 p=(vMapUv-.5)*vec2(768.,-768.);
-      float aa=clamp(length(fwidth(p))*.47,1.,18.);
+      float footprint=max(length(dFdx(p)),length(dFdy(p)));
+      float aa=clamp(footprint*.64,1.,26.);
+      float detail=1.-smoothstep(3.,14.,footprint);
+      outgoingLight=diffuseColor.rgb*vec3(.94,.96,1.)+vec3(.002,.006,.014);
       float beat=mod(elapsed,12.8);
       float blink=1.-smoothstep(.019,.126,min(abs(beat-3.4),abs(beat-10.8)));
       vec2 eye=vec2(abs(p.x)-47.,p.y+76.);
@@ -653,7 +659,7 @@ export function insignia(g,clock){
       vec3 honey=mix(vec3(1.,.51,.069),vec3(1.13,.92,.42),smoothstep(-6.,13.,eye.y));
       float shine=length(vec2(eye.x+sign(p.x)*4.,eye.y+7.));
       honey=mix(honey,vec3(1.36,1.28,1.15),1.-smoothstep(6.-aa,6.+aa,shine));
-      outgoingLight=mix(outgoingLight,mix(honey,vec3(.054,.019,.03),blink),cover);
+      outgoingLight=mix(outgoingLight,mix(honey,vec3(.054,.019,.03),blink),cover*(.36+.64*detail));
       float phase=elapsed*.61;
       vec2 sat=mat2(.946,-.324,.324,.946)*vec2(266.*cos(phase),89.*sin(phase))+vec2(0.,-49.);
       float pass=smoothstep(155.,207.,abs(sat.x));
@@ -666,27 +672,35 @@ export function insignia(g,clock){
       // engraving for a halo that follows each stroke as the camera turns.
       vec2 word=vec2(p.x,p.y-157.5);
       float band=(1.-smoothstep(28.,49.,abs(word.y)))*(1.-smoothstep(179.,204.,abs(word.x)));
-      float ink=smoothstep(.1,.69,diffuseColor.g);
+      float ink=mix(diffuseColor.g,smoothstep(.1,.69,diffuseColor.g),detail);
       float haze=textureLod(map,vMapUv,3.65).g*.63+textureLod(map,vMapUv,4.55).g*.37;
       float breathe=.5-.5*cos(elapsed*1.12);
       float phaseX=mod(elapsed+.42,8.7)*202.-323.;
       float glint=exp(-pow(abs(word.x+.42*word.y-phaseX)/58.,2.));
-      float strength=band*(.043+.39*breathe+.89*glint);
+      float strength=band*(.045+.31*breathe+.58*glint)*(.45+.55*detail);
       outgoingLight+=strength*(vec3(.56,.81,1.)*ink+
         vec3(.056,.34,.72)*max(0.,haze-.049)*(1.-ink));
-      #include <opaque_fragment>`)
+      // Bake the diffuser in badge UV space. The falloff then stays
+      // centred on the same strokes at every viewing distance.
+      vec3 diffuser=textureLod(map,vMapUv,5.7).rgb;
+      outgoingLight+=.078*max(diffuser-.047,0.);
+      #include <opaque_fragment>
+      // Opaque draw. Store zero screen-space bloom weight in the HDR target.
+      gl_FragColor.a=0.;`)
   }
   const mount=group(g)
   mount.rotation.x=Math.PI/2
-  cylinder(mount,black,.299,.043,.018)
-  cylinder(mount,edge,.289,.021,.048)
-  cylinder(mount,frame,.279,.022,.062)
-  mesh(g,new T.CircleGeometry(.263,96),face,0,0,.076).name='mie-emblem'
-  mesh(g,new T.TorusGeometry(.264,.005,8,80),brass,0,0,.074)
+  const lip=new T.MeshStandardMaterial({color:0x99a7ba,metalness:.68,roughness:.49})
+  const gold=new T.MeshStandardMaterial({color:0xd3a868,metalness:.63,roughness:.52})
+  for(const [m,r,h,z] of [[black,.299,.043,.018],[lip,.289,.021,.048],[frame,.279,.022,.062]]){
+    mesh(mount,new T.CylinderGeometry(r,r,h,128),m,0,z,0)
+  }
+  mesh(g,new T.CircleGeometry(.262,144),face,0,0,.078).name='mie-emblem'
+  mesh(g,new T.TorusGeometry(.265,.0055,16,144),gold,0,0,.078)
   for(const s of [-1,1]){
     box(g,steel,.216,.022,.049,0,s*.442,.019,.008)
     box(g,ice,.141,.008,.007,0,s*.442,.044)
-    glow(g,0,s*.439,.053,.321,.077,0x89c8ed,.41)
+    panelGlow(g,0,s*.442,.050,.321,.077,0x89c8ed,.35)
   }
 }
 
