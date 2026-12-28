@@ -2,6 +2,7 @@ import {range,shuffleBag,starts} from './rhythm.js'
 import {ease,trackingAxis,probeLimits as limits} from './actuators.js'
 import * as T from './vendor/three.module.min.js'
 import {group,mesh,box,ring,disk,glow,panelGlow,lightBars,indicator,metalAA,black,night,blue,ice,paint,texture,TAU} from './hardware.js'
+import {milkFill,reservoir} from './fluids.js'
 import {consolidate} from './laboratory.js'
 
 const V=(...v)=>new T.Vector3(...v)
@@ -32,7 +33,6 @@ export function satin(color,roughness,metalness,shine){
 const shell=satin(0xc6c4c5,.265,.57,.383),ti=satin(0x65707e,.302,.81,.181)
 const bright=satin(0xd3d5d6,.236,.84,.578),dark=satin(0x212733,.33,.68,.044)
 const recess=new T.MeshStandardMaterial({color:0x060911,roughness:.76})
-const milk=new T.MeshStandardMaterial({color:0xd4d9df,roughness:.42,metalness:.16})
 const blueLight=paint(0x84e2ff),amber=paint(0xffddaf)
 const fastener=new T.CylinderGeometry(.007,.007,.004,8)
 export function bolt(g,x,y,z){
@@ -427,12 +427,14 @@ export function surveillance(g,schedule){
 function vial(g,x,y,z,r=.047){
   const jar=group(g,x,y,z)
   const profile=[[0,0],[.81,0],[.96,.06],[1,.22],[1,2.09],[.96,2.28],[.74,2.47],[.61,2.53],[.61,2.84],[0,2.84]]
-  mesh(jar,new T.LatheGeometry(profile.map(([u,v])=>new T.Vector2(u*r,v*r)),32),milk)
+  mesh(jar,new T.LatheGeometry(profile.map(([u,v])=>new T.Vector2(u*r,v*r)),40),jacket).name='vial-glass'
   disk(jar,ti,r*.72,2.82*r,.35*r)
   disk(jar,bright,r*.78,3.02*r,.17*r)
   ring(jar,bright,r*.707,2.64*r,.002)
   disk(jar,night,r*.92,0,.004)
-  for(let j=0;j<4;j++)box(jar,ti,j%2?.008:.013,.0014,.001,0,(.71+j*.276)*r,r)
+  const scale=group(jar)
+  scale.rotation.y=-.91
+  for(let j=0;j<5;j++)box(scale,ti,j%2?.006:.011,.0012,.001,0,(.52+j*.32)*r,r)
   return jar
 }
 // Optical jacket, graduated level marks and separate fluid meniscus.
@@ -451,28 +453,6 @@ const jacket=new T.ShaderMaterial({
       gl_FragColor=vec4(vec3(.37,.69,1.)*(.36+.63*key),.045+.48*edge+.46*key);
     }`
 })
-function solution(clock,id){
-  return new T.ShaderMaterial({
-  uniforms:{clock,seed:{value:id*2.31}},
-  vertexShader:`varying vec2 st;varying vec3 n,v;
-    void main(){vec4 p=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;v=-p.xyz;st=uv;gl_Position=projectionMatrix*p;}`,
-  fragmentShader:`varying vec2 st;varying vec3 n,v;
-    uniform float clock,seed;
-    void main(){
-      float a=st.x*6.283185, h=st.y;
-      float t=clock+seed;
-      float f=1.-abs(dot(normalize(n),normalize(v)));
-      float line=sin(a*6.+h*7.-t*.87)*.05+sin(a*11.-h*4.+t*1.32)*.038;
-      float layer=1.-smoothstep(.081,.128,h+line);
-      float beam=pow(.5+.5*cos(a*5.+h*2.-.61*t),3.);
-      vec3 c=vec3(.001,.018,.058)+vec3(.002,.204,.61)*(.3*beam+.54*f+layer*(.53+beam));
-      c+=vec3(.024,.29,.57)*(.37+.63*beam)*exp(-abs(h+line-.1)*48.);
-      c*=.61+.39*pow(.5+.5*sin(a*8.+h*5.),.5);
-      c+=vec3(.06,.58,1.)*(exp(-h*25.)+.34*exp((h-1.)*53.));
-      gl_FragColor=vec4(c,1.);
-    }`
-  })
-}
 // The fine graduation marks are one mip-filtered print on each vial.
 const marks=texture(64,512,c=>{
   c.fillStyle='#b0dfff'
@@ -496,9 +476,7 @@ function cartridge(frame,x,level,id,clock){
   const cover=mesh(g,new T.CylinderGeometry(.076,.076,.287,48,1,true),jacket)
   cover.renderOrder=5
   const h=.278*level
-  mesh(g,new T.CylinderGeometry(.066,.066,h,48,1,true),solution(clock,id),0,h/2-.138,0)
-  disk(g,blue,.066,h-.138,.003)
-  ring(g,blueLight,.065,h-.137,.0015)
+  reservoir(g,h,id,clock)
   disk(g,blueLight,.068,-.137,.005)
   glow(g,0,-.124,.068,.178,.115,0x139bff,.92)
   mesh(g,new T.PlaneGeometry(.028,.224),scaleMarks,-.039,-.004,.068).renderOrder=6
@@ -685,10 +663,12 @@ export function storageRack(hall,clock,schedule=starts()){
       ctx.font='bold 45px Consolas';ctx.textAlign='center';ctx.fillStyle='#dbeffc'
       ctx.fillText((i<3?'A':'B')+(i%3+1),64,48)
     })
-    mesh(jar,new T.CylinderGeometry(.0463,.0463,.026,24,1,true,-.57,1.14),new T.MeshBasicMaterial({map:label}),0,.083,0)
+    mesh(jar,new T.CylinderGeometry(.0464,.0464,.021,24,1,true,-.54,1.08),new T.MeshBasicMaterial({map:label}),0,.058,0)
     consolidate(jar)
     return jar
   })
+  const liquid=jars.map((jar,i)=>milkFill(jar,.046,i))
+  let previousPose=0
   const origins=jars.map(jar=>jar.position.clone())
   const picks=origins.map(o=>o.clone().add(fridge.position).add(V(0,.062,0)))
   const rest=V(.263,1.475,.479),mix=V(.149,1.429,.479)
@@ -752,7 +732,7 @@ export function storageRack(hall,clock,schedule=starts()){
     fridge.add(jar)
     jar.position.copy(origins[jar.userData.slot])
   }
-  function pose(time,index=slot,amplitude=swing,waves=turns,extension=0){
+  function pose(time,index=slot,amplitude=swing,waves=turns,extension=0,dt=time-previousPose){
     const pick=picks[index],jar=jars[index]
     // Insert a reversible placement between shaking and returning. Both
     // ends meet at the same upright pose clear of the door and the hood.
@@ -795,6 +775,9 @@ export function storageRack(hall,clock,schedule=starts()){
       grip.add(jar)
       jar.position.set(0,-.062,0)
     }else if(!onBase&&!carry&&(held===jar||heated===jar))putBack(jar)
+    // Use the real frame interval even when the arm programme changes speed.
+    liquid[index](time===0||dt<0||dt>.2?-1:dt,carry,tilt,position)
+    previousPose=time
     held=carry?jar:null
     heated=onBase?jar:null
     warmer.update(ease(leg,4.2,5.12),extension?ease(elapsed,4.2,extension-5.12):0)
@@ -825,7 +808,7 @@ export function storageRack(hall,clock,schedule=starts()){
     }
     if(cycle<0)return
     cycle+=dt*speed
-    pose(cycle,slot,swing,turns,extra)
+    pose(cycle,slot,swing,turns,extra,dt)
     if(cycle>=16+extra){
       cycle=-1
       span=0

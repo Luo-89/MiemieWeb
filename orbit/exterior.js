@@ -1,5 +1,23 @@
 import * as T from './vendor/three.module.min.js'
 
+// Very faint dielectric tint at grazing angles. No point-light images,
+// billboard flares or moving environment highlights over the sky.
+export const pressureGlass=new T.ShaderMaterial({
+  transparent:true,depthWrite:false,
+  vertexShader:`varying vec3 eye,n;
+    void main(){
+      vec4 p=modelViewMatrix*vec4(position,1.);
+      eye=-p.xyz;n=normalMatrix*normal;
+      gl_Position=projectionMatrix*p;
+    }`,
+  fragmentShader:`varying vec3 eye,n;
+    void main(){
+      float grazing=1.-clamp(abs(dot(normalize(eye),normalize(n))),0.,1.);
+      gl_FragColor=vec4(.044,.108,.19,.012+.18*grazing*grazing);
+      #include <colorspace_fragment>
+    }`
+})
+
 // The outside bodies live beyond the hull, in the window's frame. Intersect
 // their view rays with the rear aperture even in the mirrored floor pass.
 const coordinates=`

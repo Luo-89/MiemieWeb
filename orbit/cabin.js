@@ -1,7 +1,7 @@
-import {exterior,orbitalSky} from './exterior.js'
+import {exterior,orbitalSky,pressureGlass} from './exterior.js'
 import {ease} from './actuators.js'
 import * as T from './vendor/three.module.min.js'
-import {group,mesh,box,ring,disk,repeat,glow,panelGlow,black,steel,night,blue,ice} from './hardware.js'
+import {group,mesh,box,ring,disk,repeat,panelGlow,black,steel,night,blue,ice} from './hardware.js'
 import {consolidate} from './laboratory.js'
 import {satin,bolt} from './equipment.js'
 import {transferWall,insignia} from './transfer.js'
@@ -145,17 +145,7 @@ function viewport(parent,earth,clock){
   const face=new T.ShapeGeometry(profile(1.816,1.06,.124),12)
   exterior(port,clock)
   mesh(port,face,vista,0,0,-.439).name='outside-view'
-  const pane=new T.MeshStandardMaterial({transparent:true,opacity:.036,depthWrite:false,
-    color:0x73b5f9,roughness:.218,metalness:.37})
-  pane.onBeforeCompile=s=>{
-    s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
-      // An anti-reflective coating keeps nearby point lamps out of the vista.
-      float rim=pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),3.);
-      outgoingLight=reflectedLight.indirectSpecular+reflectedLight.indirectDiffuse
-        +vec3(.06,.15,.32)*rim;
-      #include <opaque_fragment>`)
-  }
-  mesh(port,face,pane,0,0,-.423).name='pressure-glass'
+  mesh(port,face,pressureGlass,0,0,-.423).name='pressure-glass'
   // Integrate a pair of soft, finite light shafts along the viewing ray.
   // The strip at the aperture expands and falls off into the room.
   const scatter=new T.ShaderMaterial({
@@ -186,8 +176,6 @@ function viewport(parent,earth,clock){
     }`
   })
   mesh(port,new T.BoxGeometry(2.46,1.786,1.898),scatter,.645,-.34,.948)
-  glow(port,.73,-.147,.019,.588,.137,0x8dd2ff,.558)
-  glow(port,-.808,.219,-.063,1.099,.483,0x96ccff,.624)
   box(parent,panel,2.195,1.128,.078,0,.72,-.04)
   box(parent,black,2.197,.027,.09,0,1.284,-.044)
   box(parent,titanium,2.14,.008,.022,0,1.273,.002)

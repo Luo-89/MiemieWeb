@@ -165,12 +165,31 @@ export function hoseFinish(power,clock,index){
         float topRim=lineSource(ray,axis,vec3(-1.04,2.83,-.63),.103);
         c+=vec3(.72,.879,1.)*(.143*ceiling+.222*topRim)*smoothstep(.14,.88,wrap);
         c+=vec3(.135,.286,.48)*bell((dot(n,eye)-.32)*14.)*.29;
-        // u increases towards the ceiling. Run a soft front and a longer
-        // tail back towards the pod, recessed inside the clear jacket.
-        float flow=fract(u+clock*.173+offsetRun)-.39;
-        float core=pow(max(0.,dot(n,eye)),3.);
-        float ribbon=bell(flow*(flow<0.?8.:5.5));
-        c+=insertion*core*vec3(.009,.063,.119)*ribbon;
+        // The clear jacket keeps its fixed highlights. Advect the inner
+        // stream along the centreline, from the manifold towards the pod.
+        float a=6.2831853*surfaceUV.y;
+        float path=u+offsetRun+clock*(.174+.017*sin(offsetRun*4.));
+        float flow=6.2831853*path;
+        float depth=clamp(dot(n,eye),0.,1.);
+        float core=depth*depth;
+        float swirl=sin(a*2.+flow*3.)+.53*sin(a*3.-flow*2.);
+        float current=.5+.5*cos(flow*3.+1.1*swirl);
+        float lens=bell((depth-.72)*11.);
+        float fade=1.-smoothstep(.05,.5,fwidth(u)*9.);
+        float caustic=bell((sin(a*2.+swirl+flow*7.)-.58)*4.);
+        c*=1.-.175*insertion*core*(1.-current);
+        c+=insertion*(vec3(.003,.052,.106)*core*(current+.34*swirl+.21)
+          +vec3(.02,.123,.21)*fade*caustic*(lens*.46+core*.65)*current);
+        // Refraction at short inclusions. Periodic circumferential
+        // coordinates keep the back of each bend seamless.
+        float travel=path*6.;
+        float cell=floor(travel);
+        float lane=a+2.4*cell+offsetRun*6.+.24*sin(flow);
+        vec2 q=vec2((fract(travel)-.5)*17.,sin(lane)*8.4);
+        float size=.53+.18*cos(cell*3.7);
+        float coverage=1.-smoothstep(.03,.21,fwidth(u)*6.);
+        float pocket=bell((length(q)-size)*2.45)*smoothstep(.2,.7,cos(lane))*clamp(.61+.58*q.y,.15,1.);
+        c+=vec3(.085,.224,.325)*coverage*insertion*core*pocket;
       }
       c*=(.38+.62*insertion)*(1.-.195*smoothstep(2.42,2.612,P.y))*(.34+.66*ao);
       gl_FragColor=vec4(c,1.);
