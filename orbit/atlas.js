@@ -153,22 +153,30 @@ export function routeMask(){
     }
   })
 }
-export async function atlas(){
-  const response=await fetch('./relief.bin')
+// The packed terrain is the byte-exact height field, gzip compressed.
+async function relief(packed){
+  const response=await fetch(packed?'./relief.pack':'./relief.bin')
   if(!response.ok)throw Error('地形数据载入失败')
-  const dem=new Uint8Array(await response.arrayBuffer())
+  const bytes=packed?await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():await response.arrayBuffer()
+  const dem=new Uint8Array(bytes)
   if(dem.length!==W*H)throw Error('地形数据不完整')
+  return dem
+}
+
+export async function atlas(){
+  const dem=await ('DecompressionStream' in window?relief(true).catch(()=>relief(false)):relief(false))
   return texture(W,H,ctx=>{
     const field=ctx.createImageData(W,H)
+    // Quantized heights have just 256 shades, plus one for the coastline.
+    const shades=new Uint8ClampedArray(257*4)
+    for(let i=0;i<=256;i++){
+      const h=i===256?2.16:Math.pow(i/128,1.65)
+      shades.set([3+h*10,13+h*33,32+h*54,255],4*i)
+    }
+    const palette=new Uint32Array(shades.buffer),pixels=new Uint32Array(field.data.buffer)
     for(let i=0;i<dem.length;i++){
       const coast=dem[i]&&(dem[i-1]===0||dem[i+1]===0||dem[i-W]===0||dem[i+W]===0)
-      const p=dem[i]/128
-      const h=coast?2.16:Math.pow(p,1.65)
-      const offset=4*i
-      field.data[offset]=3+h*10
-      field.data[offset+1]=13+h*33
-      field.data[offset+2]=32+h*54
-      field.data[offset+3]=255
+      pixels[i]=palette[coast?256:dem[i]]
     }
     ctx.putImageData(field,0,0)
     const fade=ctx.createRadialGradient(1040,571,260,1040,571,1170)

@@ -16,7 +16,7 @@ export function lightStation(renderer,scene,pod,controls){
   camera.update(renderer,scene)
   hidden.forEach(o=>o.visible=true)
   light.cabin.value=map.texture
-  const size=640,w=4*size,h=2*size
+  const size=Math.min(640,Math.floor(renderer.capabilities.maxTextureSize/4)),w=4*size,h=2*size
   const atlas=new T.WebGLRenderTarget(w,h,{depthTexture:new T.DepthTexture(w,h,T.UnsignedIntType)})
   atlas.depthTexture.compareFunction=T.LessEqualCompare
   atlas.depthTexture.minFilter=atlas.depthTexture.magFilter=T.LinearFilter
@@ -51,6 +51,12 @@ export function lightStation(renderer,scene,pod,controls){
   renderer.setRenderTarget(target)
   light.shadows.value=atlas.depthTexture
   depth.dispose()
+  return ()=>{
+    map.dispose()
+    atlas.dispose()
+    light.cabin.value=light.shadows.value=null
+    light.toward.value.length=light.lightVP.value.length=0
+  }
 }
 
 const vertexShader=`
@@ -563,7 +569,7 @@ export function lens(renderer,supersample=1){
   const screen=new T.Mesh(new T.PlaneGeometry(2,2),filter)
   screen.frustumCulled=false
   final.add(screen)
-  return (scene,eye)=>{
+  function expose(scene,eye){
     renderer.getDrawingBufferSize(size)
     frame.setSize(size.x*supersample,size.y*supersample)
     filter.uniforms.clip.value.set(eye.near,eye.far)
@@ -590,4 +596,9 @@ export function lens(renderer,supersample=1){
     renderer.setRenderTarget(null)
     renderer.render(final,camera)
   }
+  expose.releaseTargets=()=>{
+    frame.dispose()
+    nearLayer.dispose()
+  }
+  return expose
 }

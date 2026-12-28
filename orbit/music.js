@@ -2,6 +2,10 @@
 export function musicPlayer(volume){
   const audio=document.querySelector('#music'),toggle=document.querySelector('#sound')
   let enabled=true
+  function readSound(){
+    try{enabled=sessionStorage.getItem('mie.muted')!=='1'}catch{}
+  }
+  readSound()
   audio.volume=volume
   function sync(){
     const playing=enabled&&!audio.paused&&!document.hidden
@@ -19,6 +23,7 @@ export function musicPlayer(volume){
   }
   toggle.onclick=()=>{
     enabled=audio.paused
+    try{sessionStorage.setItem('mie.muted',enabled?'0':'1')}catch{}
     if(enabled)resume()
     else audio.pause()
     sync()
@@ -29,7 +34,7 @@ export function musicPlayer(volume){
   }
   document.addEventListener('visibilitychange',()=>document.hidden?audio.pause():resume())
   window.addEventListener('pagehide',()=>audio.pause())
-  window.addEventListener('pageshow',resume)
+  window.addEventListener('pageshow',()=>{readSound();sync();resume()})
   document.addEventListener('WeixinJSBridgeReady',resume,{once:true})
   sync()
   resume()

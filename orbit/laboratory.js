@@ -13,6 +13,7 @@ function turn(parent,material,profile,segments=128){
   return mesh(parent,new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),segments),material)
 }
 function band(root,m,r,y,h,b=.006,segments=128){
+  if(touchGeometry)segments=Math.min(segments,r<.08?28:r<.16?48:r<.4?80:r<.71?104:128)
   const a=y-h/2,c=y+h/2
   b=Math.min(b,h*.27,r*.21)
   return turn(root,m,[[0,a],[r-2*b,a],[r-b,a],[r-.27*b,a+.27*b],[r,a+b],
@@ -42,17 +43,43 @@ export function consolidate(root){
   })
   for(const [m,set] of sets){
     if(set.length<3)continue
-    const idx=[],attrs={position:[],normal:[],uv:[]}
-    for(const o of set){
-      const g=o.geometry.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(inv,o.matrixWorld))
-      const base=attrs.position.length/3
-      for(let i=0;i<(g.index?.count??g.attributes.position.count);i++)idx.push(base+(g.index?g.index.getX(i):i))
-      for(const k in attrs)for(const v of g.attributes[k].array)attrs[k].push(v)
-      o.removeFromParent()
+    // Allocate the final buffers once. Cloning each mesh and expanding
+    // every float into a growing JS array spikes memory on small phones.
+    let vertices=0,indices=0
+    for(const {geometry:g} of set){
+      vertices+=g.attributes.position.count
+      indices+=g.index?.count??g.attributes.position.count
     }
     const joined=new T.BufferGeometry()
-    for(const k in attrs)joined.setAttribute(k,new T.Float32BufferAttribute(attrs[k],k==='uv'?2:3))
-    joined.setIndex(idx)
+    for(const name of ['position','normal','uv']){
+      const size=name==='uv'?2:3
+      joined.setAttribute(name,new T.BufferAttribute(new Float32Array(vertices*size),size))
+    }
+    const Index=vertices>=65535?Uint32Array:Uint16Array
+    const idx=new Index(indices)
+    const mat=new T.Matrix4(),normal=new T.Matrix3()
+    let base=0,offset=0
+    for(const o of set){
+      const g=o.geometry,count=g.attributes.position.count
+      mat.multiplyMatrices(inv,o.matrixWorld)
+      normal.getNormalMatrix(mat)
+      for(const [name,dst] of Object.entries(joined.attributes)){
+        const start=base*dst.itemSize
+        dst.array.set(g.attributes[name].array,start)
+        if(name==='uv')continue
+        const slice=new T.BufferAttribute(dst.array.subarray(start,start+count*3),3)
+        if(name==='position')slice.applyMatrix4(mat)
+        else slice.applyNormalMatrix(normal)
+      }
+      if(g.index){
+        for(const i of g.index.array)idx[offset++]=base+i
+      }else{
+        for(let i=0;i<count;i++)idx[offset++]=base+i
+      }
+      base+=count
+      o.removeFromParent()
+    }
+    joined.setIndex(new T.BufferAttribute(idx,1))
     mesh(root,joined,m)
   }
 }
@@ -174,7 +201,7 @@ function armor(root,side){
     return V(side*(p.x+tan.y*offset),p.y-tan.x*offset,v*w)
   }
   function patch(t0,t1,i0,i1,mat,depth){
-    const steps=Math.ceil((t1-t0)*112),sub=4,cols=(i1-i0)*sub+1
+    const steps=Math.ceil((t1-t0)*(touchGeometry?80:112)),sub=touchGeometry?3:4,cols=(i1-i0)*sub+1
     const coords=[],uv=[],idx=[],normals=[]
     for(let j=0;j<=steps;j++)for(let col=0;col<cols;col++){
       const i=i0+col/sub,t=t0+(t1-t0)*j/steps
@@ -258,7 +285,7 @@ function armor(root,side){
 function windowShell(root){
   const arc=new T.SplineCurve([[.343,.812],[.415,.895],[.515,1.028],[.582,1.169],
     [.601,1.298],[.579,1.448],[.529,1.568],[.463,1.663],[.332,1.746]].map(p=>new T.Vector2(...p)))
-  const geo=new T.LatheGeometry(arc.getPoints(72),144)
+  const geo=new T.LatheGeometry(arc.getPoints(touchGeometry?48:72),touchGeometry?112:144)
   geo.scale(1,1,.84)
   for(const rear of [true,false]){
     mesh(root,geo,glassLayer(rear)).renderOrder=rear?1:10
@@ -341,7 +368,7 @@ function plumbing(root,clock){
     path.add(new T.LineCurve3(tail,end.clone().addScaledVector(axis,.036)))
     // Store the local path direction for anisotropic highlights. The sheath
     // has a continuous ridged profile, so the ribs cannot lift off at bends.
-    const count=power?360:touchGeometry?96:152,radial=touchGeometry?24:32
+    const count=touchGeometry?(power?270:80):(power?360:152),radial=touchGeometry?20:32
     const jacket=new T.TubeGeometry(path,count,r,radial)
     const axisData=[],pos=jacket.attributes.position,norm=jacket.attributes.normal
     for(let k=0;k<=count;k++){
@@ -385,7 +412,13 @@ export function island(root,clock,profile,bpm){
   const conduits=group(structure,0,-.019,0)
   conduits.scale.set(1.048,1,1.048)
   plumbing(conduits,clock)
-  consolidate(structure)
+  // Cull the overhead manifold independently when looking down at the
+  // console. Keep the original transforms and the same material groups.
+  if(touchGeometry){
+    consolidate(base)
+    consolidate(vessel)
+    consolidate(conduits)
+  }else consolidate(structure)
   const column=group(root,0,.665,0)
   column.scale.set(.199,.201,.199)
   chamber(column,clock,bpm)

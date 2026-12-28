@@ -78,6 +78,8 @@
     const sky = $('#stars'), g = sky.getContext('2d')
     const w = sky.clientWidth, h = sky.clientHeight
     const ratio = Math.min(window.devicePixelRatio || 1,2)
+    if (sky.width === Math.round(w*ratio) && sky.height === Math.round(h*ratio) && sky.dataset.ready) return
+    sky.dataset.ready = '1'
     sky.width = Math.round(w*ratio)
     sky.height = Math.round(h*ratio)
     g.scale(ratio,ratio)
@@ -96,12 +98,14 @@
     scene.classList.remove('live')
     stage.classList.add('unavailable')
   }
+  let lastSize
   function init() {
     canvas.createImage = () => new Image()
     canvas.requestAnimationFrame = fn => requestAnimationFrame(fn)
     canvas.cancelAnimationFrame = id => cancelAnimationFrame(id)
     try {
-      projection = createProjection(canvas,{...size(), animationBpm:rate, tiltDegrees:profile.tiltDegrees,
+      lastSize = size()
+      projection = createProjection(canvas,{...lastSize, animationBpm:rate, tiltDegrees:profile.tiltDegrees,
         waterSrc:'./assets/life.jpg'}, ok => {
           scene.classList.toggle('live',ok)
           stage.classList.toggle('unavailable',!ok)
@@ -124,7 +128,13 @@
     cancelAnimationFrame(resizeHandle)
     resizeHandle = requestAnimationFrame(() => {
       stars()
-      if (projection) projection.resize(size())
+      if (!projection) return
+      const next = size()
+      if (next.width === lastSize.width && next.height === lastSize.height && next.ratio === lastSize.ratio) return
+      if (!next.width || !next.height) return
+      endDrag()
+      projection.resize(next)
+      lastSize = next
     })
   }
   window.addEventListener('resize',resize)
@@ -134,18 +144,22 @@
   stage.addEventListener('pointerdown', e => {
     if (!projection || !e.isPrimary || e.button !== 0) return
     stage.setPointerCapture(e.pointerId)
-    origin = e
+    origin = { pointerId:e.pointerId, clientX:e.clientX, clientY:e.clientY, scale:Math.max(1,scene.clientWidth*.28) }
   })
   stage.addEventListener('pointermove', e => {
     if (!origin || origin.pointerId !== e.pointerId || !projection) return
-    const k = scene.clientWidth*.28
+    const k = origin.scale
     projection.drag((e.clientX-origin.clientX)/k,(e.clientY-origin.clientY)/k)
     stage.classList.add('used')
   })
-  stage.addEventListener('lostpointercapture', () => {
+  function endDrag(e) {
+    if (!origin || (e?.pointerId != null && e.pointerId !== origin.pointerId)) return
     origin = null
     if (projection) projection.drag(null)
-  })
+  }
+  stage.addEventListener('lostpointercapture',endDrag)
+  stage.addEventListener('pointercancel',endDrag)
+  window.addEventListener('blur',endDrag)
   function motion(event) {
     const g = event.accelerationIncludingGravity
     if (!g || !projection || document.hidden) return
@@ -173,6 +187,10 @@
   const music = $('#music'), sound = $('#sound')
   // Only an explicit mute should disable music for this visit.
   let enabled = true, playing = false
+  function readSound() {
+    try { enabled = sessionStorage.getItem('mie.muted') !== '1' } catch { /* Private browsing */ }
+  }
+  readSound()
   music.volume = volumeLevel(profile.musicVolume)
   function audioState() {
     const state = !enabled ? 'muted' : playing ? 'playing' : 'ready'
@@ -199,6 +217,7 @@
   }
   sound.onclick = () => {
     enabled = !playing
+    try { sessionStorage.setItem('mie.muted',enabled ? '0' : '1') } catch {}
     if (enabled) play()
     else {
       playing = false
@@ -231,12 +250,15 @@
     screenButton.setAttribute('aria-label',screenButton.title)
   })
   function suspend() {
+    endDrag()
     clearTimeout(timer)
     music.pause()
     if (projection) projection.stop()
   }
   function resume() {
     if (document.hidden) return
+    readSound()
+    audioState()
     tick()
     if (projection) projection.start()
     play()

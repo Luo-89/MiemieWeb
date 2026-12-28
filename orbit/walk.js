@@ -35,6 +35,11 @@ export function navigator3d(milk,onCruise){
   }
   function clear(){
     stopCruise()
+    cancelInput()
+  }
+  function cancelInput(){
+    if(cruising)return
+    pilot=null
     releaseCourse();lookHold=0
     pressed.clear();axes.setScalar(0);velocity.setScalar(0)
     wantedYaw=yaw;wantedPitch=pitch
@@ -86,10 +91,10 @@ export function navigator3d(milk,onCruise){
     const targetPace=(course?.78:1)*(1-.57*Math.min(1,Math.abs(error)))
     pace+=(targetPace-pace)*(1-Math.exp(-step*4))
   }
+  let centerX,centerY
   function moveStick(e){
     if(e.pointerId!==stick)return
-    const b=pad.getBoundingClientRect()
-    axes.set((e.clientX-b.left-b.width/2)/32,0,(e.clientY-b.top-b.height/2)/32).clampLength(0,1)
+    axes.set((e.clientX-centerX)/32,0,(e.clientY-centerY)/32).clampLength(0,1)
     // Ignore resting-thumb drift, with continuous speed outside the centre.
     axes.setLength(Math.max(0,(axes.length()-.12)/.88))
     pad.firstElementChild.style.translate=axes.x*30+'px '+axes.z*30+'px'
@@ -97,6 +102,9 @@ export function navigator3d(milk,onCruise){
   pad.onpointerdown=e=>{
     if(stick!==null)return
     stopCruise()
+    const b=pad.getBoundingClientRect()
+    centerX=b.left+b.width/2
+    centerY=b.top+b.height/2
     stick=e.pointerId;pad.setPointerCapture(stick);moveStick(e)
   }
   pad.onpointermove=moveStick
@@ -110,8 +118,8 @@ export function navigator3d(milk,onCruise){
     b.onpointerdown=e=>{stopCruise();b.setPointerCapture(e.pointerId);pressed.add(b.dataset.rise)}
     b.onlostpointercapture=()=>pressed.delete(b.dataset.rise)
   }
-  window.addEventListener('blur',clear)
-  document.addEventListener('visibilitychange',clear)
+  window.addEventListener('blur',cancelInput)
+  document.addEventListener('visibilitychange',cancelInput)
   window.addEventListener('keyup',e=>pressed.delete(e.code))
   return {
     reset(){
@@ -126,11 +134,12 @@ export function navigator3d(milk,onCruise){
       pitch=wantedPitch=Math.asin(clamp(dir.y,-.9999,.9999))
       zoom=target=clamp(camera.zoom/scaleFor(camera.aspect),.86,2.42)
     },
-    clear,toggleCruise,stopCruise,
+    clear,cancelInput,toggleCruise,stopCruise,
     get cruising(){return cruising},
     get subject(){return cruising?pilot?.subject:null},
     press(code){stopCruise();pressed.add(code)},
     get target(){return target},
+    get navigating(){return !!pilot||cruising},
     get moving(){return stick!==null||pressed.size>0||velocity.lengthSq()>.005||
       Math.abs(wantedYaw-yaw)+Math.abs(wantedPitch-pitch)>.007||Math.abs(zoom-target)>.015},
     zoom(n){stopCruise();target=clamp(n,.86,2.42)},

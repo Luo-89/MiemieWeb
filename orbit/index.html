@@ -7,23 +7,32 @@
   <meta name="theme-color" content="#040c18">
   <title>咩咩的成长舱 · 轨道展厅</title>
   <link rel="icon" href="../orbit.svg">
-  <link rel="stylesheet" href="./gallery.css?v=archive-1">
-  <link rel="preload" href="./earth.png" as="image" crossorigin>
-  <link rel="preload" href="./memories.png" as="image" crossorigin>
-  <link rel="preload" href="./relief.bin" as="fetch" crossorigin>
+  <link rel="stylesheet" href="./gallery.css?v=mobile-1">
+  <link rel="preload" href="./earth.webp" type="image/webp" as="image" crossorigin>
+  <link rel="preload" href="./memories.webp" type="image/webp" as="image" crossorigin>
+  <script>
+    const terrain=document.createElement('link')
+    terrain.rel='preload'
+    terrain.as='fetch'
+    terrain.crossOrigin='anonymous'
+    terrain.href='DecompressionStream' in window?'./relief.pack':'./relief.bin'
+    document.head.append(terrain)
+  </script>
   <script src="../profile.js" defer></script>
   <script src="../assets/scene.js?v=4" defer></script>
   <script type="importmap">
     {"imports":{
+      "./music.js":"./music.js?v=mobile-1",
+      "./atlas.js":"./atlas.js?v=mobile-1",
       "./exhibits.js":"./exhibits.js?v=skyline-1",
       "./showcase.js":"./showcase.js?v=steady-2",
-      "./optics.js":"./optics.js?v=fluids-1",
-      "./laboratory.js":"./laboratory.js?v=orbit-aa-1",
-      "./walk.js":"./walk.js?v=cruise-1",
+      "./optics.js":"./optics.js?v=mobile-1",
+      "./laboratory.js":"./laboratory.js?v=mobile-1",
+      "./walk.js":"./walk.js?v=mobile-1",
       "./cruise.js":"./cruise.js?v=cruise-1",
       "./aisle.js":"./aisle.js?v=cruise-1",
       "./avoidance.js":"./avoidance.js?v=glide-1",
-      "./hardware.js":"./hardware.js?v=skyline-1",
+      "./hardware.js":"./hardware.js?v=mobile-1",
       "./infant.js":"./infant.js?v=arrival-1",
       "./devices.js":"./devices.js?v=orbit-aa-1",
       "./ride-input.js":"./ride-input.js?v=transfer-1",
@@ -43,7 +52,7 @@
       "./ride.js":"./ride.js?v=warmer-1"
     }}
   </script>
-  <link rel="modulepreload" href="./gallery.js?v=skyline-1">
+  <link rel="modulepreload" href="./gallery.js?v=mobile-1">
   <script type="module">
     const loading=document.querySelector('#loading')
     const status=loading.querySelector('[role=status]')
@@ -57,11 +66,12 @@
       loading.querySelector('output').textContent='0'+n+' / 08'
     }
     try{
-      const gallery=await import('./gallery.js?v=skyline-1')
-      await gallery.start(phase)
-      phase(8,'舱内视图已就绪')
-      loading.classList.add('ready')
-      setTimeout(()=>{loading.hidden=true},320)
+      const gallery=await import('./gallery.js?v=mobile-1')
+      if(await gallery.start(phase)){
+        phase(8,'舱内视图已就绪')
+        loading.classList.add('ready')
+        setTimeout(()=>{if(loading.classList.contains('ready'))loading.hidden=true},320)
+      }
     }catch(e){
       console.error(e)
       loading.classList.add('failed')
@@ -84,7 +94,7 @@
     <button id="sound" aria-label="播放背景音乐"><svg viewBox="0 0 24 24"><path d="M3 10v4m5-9v14m4-17v20m4-16v12m5-9v6"/><path class="slash" d="M2 2l20 20"/></svg></button>
     <button id="full" aria-label="全屏" title="全屏"><svg viewBox="0 0 24 24"><path d="M4 9V4H9M15 4H20V9M4 15V20H9M15 20H20V15"/></svg></button>
   </header>
-  <audio id="music" src="../assets/first-light.mp3" preload="auto" loop playsinline></audio>
+  <audio id="music" src="../assets/first-light.mp3" preload="none" loop playsinline></audio>
   <section id="walking" hidden>
     <div id="walkPad" aria-label="漫游方向摇杆"><i></i></div>
     <div class="altitude" hidden><button data-rise="KeyE" aria-label="升高">↑</button><button data-rise="KeyQ" aria-label="降低">↓</button></div>

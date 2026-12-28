@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js'
-import {room,batch} from './hardware.js'
+import {room,batch,touchGeometry} from './hardware.js'
 import {lightStation,lens} from './optics.js'
 import {rideInput} from './ride-input.js'
 import {rideCamera} from './ride.js'
@@ -27,19 +27,28 @@ const motionPreference=matchMedia('(prefers-reduced-motion: reduce)')
 let reduced=motionPreference.matches
 motionPreference.addEventListener('change',event=>{reduced=event.matches})
 const compact=matchMedia('(max-aspect-ratio:6/5),(max-width:760px)')
+let dayLabel
 function update() {
+  if(document.hidden)return
   const s=state()
+  $('#countdown').innerHTML=s.finished?profile.date:s.groups.map((v,i)=>v+'<b>'+'天时分秒'[i]+'</b>').join('')
+  const label=s.gestation.age+'-'+s.finished
+  if(dayLabel===label)return
+  dayLabel=label
   $('.age').hidden=s.finished
   $('.status').style.justifyContent=s.finished?'flex-end':''
   $('#weeks').innerHTML=s.gestation.age.replace(/周|天/g,x=>'<b>'+x+'</b>')
   $('#percent').style.width=s.gestation.progress+'%'
   $('#until').textContent=s.finished?profile.name+'的数字生命已诞生':'距离'+profile.name+'的数字生命诞生还有'
-  $('#countdown').innerHTML=s.finished?profile.date:s.groups.map((v,i)=>v+'<b>'+'天时分秒'[i]+'</b>').join('')
 }
+document.addEventListener('visibilitychange',update)
 update()
 setInterval(update,1000)
 const vec=(...p)=>new T.Vector3(...p)
-const load=src=>new T.TextureLoader().loadAsync(src)
+const load=name=>{
+  const loader=new T.TextureLoader()
+  return loader.loadAsync('./'+name+'.webp').catch(()=>loader.loadAsync('./'+name+'.png'))
+}
 // Let the browser paint a phase before the next synchronous WebGL job.
 const painted=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
 export async function start(report){
@@ -60,7 +69,7 @@ export async function start(report){
   const expose=lens(renderer)
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(42.8,1,.051,80)
   scene.background=new T.Color(0x030916)
-  const assets=[load('./earth.png'),load('./memories.png'),atlas()]
+  const assets=[load('earth'),load('memories'),atlas()]
   let received=0
   report(3,'载入舷窗、相册与地形 · 0/3')
   const [earth,images,terrain]=await Promise.all(assets.map(task=>task.then(asset=>{
@@ -82,7 +91,7 @@ export async function start(report){
   animate(0,view.height,0,-1,0,true,0)
   report(6,'计算玻璃反射与舱内光影')
   await painted()
-  lightStation(renderer,scene,devices[0],devices[4])
+  let releaseLighting=lightStation(renderer,scene,devices[0],devices[4])
   report(7,'绘制首帧画面')
   await painted()
   let current=-1,yaw=0,turn=0,pitch=0,photo=0,metric=0,city=0,dolly=1
@@ -169,17 +178,46 @@ export async function start(report){
   const aim=vec()
   let offset=0,elapsed=0,last,progress=1,trip=null
   const phase=()=>innerWidth/innerHeight
+  let pendingSize=false,quality=1,slowTime=0,quietTime=0
   function resize(){
-    // Limit the memory taken by the multisampled HDR targets on touch devices.
-    const budget=matchMedia('(pointer:coarse)').matches?1350000:2740000
-    renderer.setPixelRatio(Math.min(Math.max(devicePixelRatio,1.29),2,Math.sqrt(budget/(innerWidth*innerHeight))))
-    renderer.setSize(innerWidth,innerHeight,false)
+    pendingSize=false
+    const budget=touchGeometry?1350000:2740000
+    const dpr=Math.min(Math.max(devicePixelRatio,1.29),2,Math.sqrt(budget/(innerWidth*innerHeight)))
+    const ratio=Math.min(dpr,Math.max(1.5,dpr*quality))
+    // One backing store change, even if both DPR and orientation changed.
+    if(view.width!==Math.floor(innerWidth*ratio)||view.height!==Math.floor(innerHeight*ratio)||renderer.getPixelRatio()!==ratio){
+      renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio)
+    }
     camera.aspect=phase()
     parkedView=null
     camera.updateProjectionMatrix()
   }
+  function adapt(dt,moving){
+    // Ignore isolated stalls. Hold a single lighter setting for the rest
+    // of a slow traverse, then restore fine detail at the next long stop.
+    if(!touchGeometry||dt<=0||dt>.25)return
+    if(moving){
+      quietTime=0
+      slowTime=Math.max(0,slowTime+(dt>.04?dt:-2*dt))
+      if(quality===1&&slowTime>1.35){
+        quality=.875
+        pendingSize=true
+      }
+    }else{
+      slowTime=0
+      quietTime+=dt
+      if(quality<1&&quietTime>1.25){
+        quality=1
+        pendingSize=true
+      }
+    }
+  }
   resize()
-  addEventListener('resize',resize)
+  addEventListener('resize',()=>{
+    pendingSize=true
+    slowTime=0
+    cancelTouch()
+  })
   function cameraPose(){
     const a=phase(),short=innerHeight<=520&&a>1
     if(current<0){
@@ -359,8 +397,18 @@ export async function start(report){
   }
   const full=$('#full')
   full.hidden=!document.fullscreenEnabled
-  full.onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
-  document.onfullscreenchange=()=>full.title=document.fullscreenElement?'退出全屏':'全屏'
+  full.onclick=async()=>{
+    try{
+      if(document.fullscreenElement)await document.exitFullscreen()
+      else await document.documentElement.requestFullscreen()
+    }catch{
+      full.hidden=!document.fullscreenEnabled
+    }
+  }
+  document.onfullscreenchange=()=>{
+    full.title=document.fullscreenElement?'退出全屏':'全屏'
+    full.setAttribute('aria-label',full.title)
+  }
   addEventListener('keydown',e=>{
     if(['INPUT','SELECT'].includes(e.target.tagName)&&e.key!=='Escape')return
     if(e.key==='Escape'){
@@ -425,8 +473,9 @@ export async function start(report){
   const touches=new Map()
   let pinch,ignoreTapUntil=0
   function cancelTouch(){
-    origin=pinch=null
+    origin=pinch=cruiseTap=null
     touches.clear()
+    walker.cancelInput()
   }
   window.addEventListener('blur',cancelTouch)
   document.addEventListener('visibilitychange',cancelTouch)
@@ -441,6 +490,7 @@ export async function start(report){
     if(touch){
       touches.set(e.pointerId,{x:e.clientX,y:e.clientY})
       if(touches.size>1){
+        if(touches.size>2)pinch=null
         walker.endLook()
         origin=null
         view.setPointerCapture(e.pointerId)
@@ -552,11 +602,51 @@ export async function start(report){
     if(touches.size<2)pinch=null
     if(origin?.id===e.pointerId){walker.endLook();origin=null}
   }
+  if(renderer.getContext().isContextLost())throw Error('WebGL 初始化中断')
+  let lost=false
+  view.addEventListener('webglcontextlost',e=>{
+    e.preventDefault()
+    lost=true
+    // Drop the old framebuffer handles while their own context is lost.
+    // Deleting them after restore is invalid on ANGLE and mobile GPUs.
+    releaseLighting()
+    expose.releaseTargets()
+    scene.children.find(o=>o.isReflector).getRenderTarget().dispose()
+    cancelTouch()
+    last=undefined
+    const loading=$('#loading')
+    loading.hidden=false
+    loading.classList.remove('ready')
+    loading.querySelector('h2').textContent='正在恢复培养舱'
+    $('#retry').hidden=false
+    report(5,'等待图形资源恢复')
+  })
+  view.addEventListener('webglcontextrestored',()=>{
+    // Three restores programs and buffers, but render targets such as
+    // the reflection probe and depth atlas need to be populated again.
+    report(6,'恢复玻璃反射与舱内光影')
+    releaseLighting=lightStation(renderer,scene,devices[0],devices[4])
+    pendingSize=true
+    lost=false
+    last=undefined
+    report(8,'已回到原来的视角')
+    $('#loading').classList.add('ready')
+    $('#loading').hidden=true
+    $('#retry').hidden=true
+  })
   function render(ms){
     requestAnimationFrame(render)
-    if(document.hidden){last=undefined;return}
-    if(!ride&&!walking&&!showing&&!cut&&last!==undefined&&ms-last<1000/36&&progress===1&&current!==0&&current!==3&&!origin)return
-    const dt=last===undefined?0:Math.max(0,(ms-last)/1000)
+    if(lost||document.hidden||!innerWidth||!innerHeight){last=undefined;return}
+    const moving=ride&&!paused||showing&&!frozen||cut||progress<1||origin||pinch||
+      walking&&(walker.moving||walker.navigating)||Math.abs(dolly-desiredDolly)>.001
+    const delta=last===undefined?0:Math.max(0,ms-last)
+    if(last!==undefined&&!pendingSize){
+      if(!moving&&(touchGeometry||(!walking&&current!==0&&current!==3))&&delta<(reduced?125:1000/36))return
+      if(touchGeometry&&delta<15)return
+    }
+    const dt=delta/1000
+    if(!pendingSize)adapt(dt,moving)
+    if(pendingSize)resize()
     // Keep the guided tour on wall time. Don't fast-forward machinery
     // through a hidden tab, a long render stall or reduced motion.
     transition(dt)
@@ -605,4 +695,5 @@ export async function start(report){
   document.addEventListener('visibilitychange',()=>{
     last=undefined
   })
+  return !lost
 }

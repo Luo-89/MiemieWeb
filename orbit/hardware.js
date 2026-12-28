@@ -38,7 +38,7 @@ const boxShape=new T.BoxGeometry()
 export const touchGeometry=typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches
 function divisions(radius,full){
   if(!touchGeometry||radius>.22)return full
-  return radius<.05?36:radius<.105?48:72
+  return radius<.016?16:radius<.032?24:radius<.05?32:radius<.105?40:64
 }
 export function box(parent,mat,w,h,d,x,y,z,round=0) {
   if(round){
