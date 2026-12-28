@@ -224,7 +224,12 @@ export async function start(report){
       const distance=compact.matches?6.84:Math.max(5.91,Math.min(6.54,10.49/a))
       return {pos:vec(0,1.684,distance),aim:vec(0,1.087,0),offset:0,zoom:compact.matches?1.08:1.31}
     }
-    if(current===rover)return parkedView??=roverPose(devices[rover],a,short)
+    if(current===rover){
+      // Keep the chosen eye position while the wheels finish braking.
+      parkedView??=roverPose(devices[rover],a,short)
+      parkedView.aim.copy(devices[rover].position).setY(.13)
+      return parkedView
+    }
     if(current!==0)return exhibits[current].pose(a,short)
     const dest=vec(0,1.18,0),distance=(2.39+.11*(1-T.MathUtils.smoothstep(a,.6,1)))*dolly
     const elevation=.104+pitch

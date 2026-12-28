@@ -559,7 +559,7 @@ export function foldedArms(hall){
         drop:local.y-.073,align:bed.rotation.y-g.rotation.y-bearing})
     }
   }
-  return {dock:g,calibrate,update(value){
+  return {dock:g,calibrate,update(value,rock=0){
     for(const m of modules){
       const {head,yaw,shoulder,elbow,wrist,upper,lower,turntable,rest,runners}=m
       const t=value-(head?0:.024)
@@ -568,24 +568,33 @@ export function foldedArms(hall){
       const orient=ease(t,.48,.693)
       const reach=ease(t,.636,.802)
       const descend=ease(t,head?.59:.625,.968)
-      // Hold wrist X/Z fixed throughout the descent. Solve the shoulder
-      // and elbow from the changing lengths instead of linearly rotating.
+      // Solve both links from the moving wrist target, not interpolated angles.
       const a=head?.895:.92, b=.438+((head?.76:.86)-.438)*descend
-      const h=-.08+(m.drop+.08)*descend
-      const r=Math.hypot(m.distance,h)
-      const q=Math.atan2(m.distance,h)-Math.acos(T.MathUtils.clamp((a*a+r*r-b*b)/(2*a*r),-1,1))
-      const p=Math.atan2(m.distance-a*Math.sin(q),h-a*Math.cos(q))-Math.PI
+      // Follow the head and torso at their own mattress coordinates.
+      // The two contact heights move in opposition about the centre pin.
+      const roll=rock*descend
+      const x=head?.132:-.138,dy=.151+.244
+      const dx=x*(Math.cos(roll)-1)-dy*Math.sin(roll)
+      const h=-.08+(m.drop+.08)*descend+x*Math.sin(roll)+dy*(Math.cos(roll)-1)
+      // Resolve the horizontal arc in the shoulder's radial frame. Cancel
+      // the resulting yaw at the wrist so both pads stay along the bed.
+      const along=m.distance-dx*Math.sin(m.align),across=dx*Math.cos(m.align)
+      const delta=Math.atan2(across,along),distance=Math.hypot(along,across)
+      const r=Math.hypot(distance,h)
+      const q=Math.atan2(distance,h)-Math.acos(T.MathUtils.clamp((a*a+r*r-b*b)/(2*a*r),-1,1))
+      const p=Math.atan2(distance-a*Math.sin(q),h-a*Math.cos(q))-Math.PI
       const u=.515+(a-.515)*extend
       const alpha=1.164*unfold+(q-1.164)*extend
       const beta=-.552-.432*unfold+(p+.984)*extend
-      yaw.rotation.y=m.bearing*unfold
+      yaw.rotation.y=m.bearing*unfold+delta
       shoulder.rotation.x=alpha
       elbow.position.y=u
       elbow.rotation.x=beta-alpha
       upper(u);lower(b)
       wrist.position.y=-b
       wrist.rotation.x=1.42*(1-pitch)-beta
-      turntable.rotation.y=m.align*orient
+      turntable.rotation.y=m.align*orient-delta
+      turntable.rotation.z=roll
       const stroke=head?0:(m.span-.274)*reach
       runners.forEach((runner,i)=>runner.position.z=stroke*i/3)
       rest.position.z=head?m.span:.274+stroke

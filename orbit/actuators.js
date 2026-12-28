@@ -1,5 +1,5 @@
 import {pilot,wrap,seatLane as inner} from './driving.js'
-import {range} from './rhythm.js'
+import {range,wander} from './rhythm.js'
 
 // C2 ramps with zero endpoint velocity and acceleration.
 export function ease(t,a=0,b=1){
@@ -188,8 +188,14 @@ export function patrol(rover,lamp,schedule){
     state.station=''
     state.moving=true
   }
-  return (dt,park,instant,ride=false,working=false,command={})=>{
-    const previousDistance=state.distance,previousYaw=rover.rotation.y
+  const scan=wander(4.2,true),inspect=servo(1.42)
+  let bearing=0
+  return (dt,park,instant,ride=false,working=false,command={},close=false,time=0)=>{
+    // Keep the inspection sweep out of the route's odometry and manual
+    // heading. The two wheels counter-rotate about the stationary axle.
+    const previousDistance=state.distance,previousYaw=rover.rotation.y-bearing
+    const weight=inspect(close?1:0,dt,instant)
+    bearing=instant?0:.298*weight*scan(time)
     if(instant){
       driver.reset()
       bias.fill(0)
@@ -238,7 +244,7 @@ export function patrol(rover,lamp,schedule){
       if(guided&&leg)compose(leg.station)
       if(state.station)wait=rest()
     }
-    const step=dt*speed(park?0:1,dt,instant)
+    const step=dt*speed(park?0:1,close?dt*3:dt,instant)
     if(instant){
       state.station=''
       shot=null
@@ -293,13 +299,13 @@ export function patrol(rover,lamp,schedule){
     }
     const {x,z,yaw}=routePose(state.distance)
     rover.position.set(x,.04*scale,z)
-    rover.rotation.y=yaw+yawBias
+    rover.rotation.y=yaw+yawBias+bearing
     if(dt>0&&!instant){
       velocity=(state.distance-previousDistance)/dt
-      yawRate=wrap(rover.rotation.y-previousYaw)/dt
+      yawRate=wrap(rover.rotation.y-bearing-previousYaw)/dt
     }
     // Integrate left/right wheel travel separately around the bends.
-    drives.forEach((wheel,i)=>wheel.rotation.x=bias[i]+wheelAngle(state.distance,yaw,wheel))
+    drives.forEach((wheel,i)=>wheel.rotation.x=bias[i]+wheelAngle(state.distance,yaw+bearing,wheel))
     updateLamp()
     return state
   }

@@ -22,6 +22,8 @@
   <script src="../assets/scene.js?v=4" defer></script>
   <script type="importmap">
     {"imports":{
+      "./cradle.js":"./cradle.js?v=breeze-1",
+      "./rhythm.js":"./rhythm.js?v=breeze-1",
       "./music.js":"./music.js?v=mobile-1",
       "./atlas.js":"./atlas.js?v=mobile-1",
       "./exhibits.js":"./exhibits.js?v=skyline-1",
@@ -36,23 +38,23 @@
       "./infant.js":"./infant.js?v=arrival-1",
       "./devices.js":"./devices.js?v=orbit-aa-1",
       "./ride-input.js":"./ride-input.js?v=transfer-1",
-      "./cabin.js":"./cabin.js?v=fluids-1",
-      "./transfer.js":"./transfer.js?v=orbit-aa-1",
+      "./cabin.js":"./cabin.js?v=breeze-1",
+      "./transfer.js":"./transfer.js?v=breeze-1",
       "./lookout.js":"./lookout.js?v=fluids-1",
-      "./canopy.js":"./canopy.js?v=digital-life-2",
+      "./canopy.js":"./canopy.js?v=breeze-1",
       "./exterior.js":"./exterior.js?v=fluids-1",
-      "./workbay.js":"./workbay.js?v=skyline-1",
+      "./workbay.js":"./workbay.js?v=breeze-1",
       "./driving.js":"./driving.js?v=aisle-1",
-      "./actuators.js":"./actuators.js?v=aisle-1",
+      "./actuators.js":"./actuators.js?v=breeze-1",
       "./vehicle-camera.js":"./vehicle-camera.js?v=aisle-1",
       "./fluids.js":"./fluids.js?v=fluids-1",
-      "./equipment.js":"./equipment.js?v=fluids-1",
-      "./standby.js":"./standby.js?v=skyline-1",
-      "./station.js":"./station.js?v=skyline-1",
+      "./equipment.js":"./equipment.js?v=breeze-1",
+      "./standby.js":"./standby.js?v=breeze-1",
+      "./station.js":"./station.js?v=breeze-1",
       "./ride.js":"./ride.js?v=warmer-1"
     }}
   </script>
-  <link rel="modulepreload" href="./gallery.js?v=mobile-1">
+  <link rel="modulepreload" href="./gallery.js?v=breeze-1">
   <script type="module">
     const loading=document.querySelector('#loading')
     const status=loading.querySelector('[role=status]')
@@ -66,7 +68,7 @@
       loading.querySelector('output').textContent='0'+n+' / 08'
     }
     try{
-      const gallery=await import('./gallery.js?v=mobile-1')
+      const gallery=await import('./gallery.js?v=breeze-1')
       if(await gallery.start(phase)){
         phase(8,'舱内视图已就绪')
         loading.classList.add('ready')

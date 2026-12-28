@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js'
+import {wander,bursts} from './rhythm.js'
 import {roverScale} from './driving.js'
 import {group,mesh,box,disk,ring,black,night,steel,blue,ice,panelGlow,lightBars,indicator,paint,texture,TAU} from './hardware.js'
 import {consolidate} from './laboratory.js'
@@ -9,13 +10,15 @@ const obsidian=new T.MeshPhysicalMaterial({color:0x08111d,metalness:.49,roughnes
 const azure=paint(0x198adb),pin=paint(0xd6f4ff)
 // Thin strip sources and the bright window return on machined surfaces.
 // Projected coordinates stay in the room as the visitor moves.
-function finish(color,roughness,metalness,gain,mobile=false){
+function finish(color,roughness,metalness,gain,mobile=false,scanner=null){
   const m=new T.MeshStandardMaterial({color,roughness,metalness})
   if(mobile)m.defines={...m.defines,ROVER_SHELL:1}
+  if(scanner)m.defines.RANGE_STRIP=1
   m.onBeforeCompile=s=>{
+    if(scanner)s.uniforms.scanner=scanner
     s.uniforms.gain={value:gain}
     s.vertexShader='varying vec3 P,part;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n part=position;P=(modelMatrix*vec4(position,1.)).xyz;')
-    s.fragmentShader='varying vec3 P,part; uniform float gain; float band(float u){return exp(-u*u);}\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+    s.fragmentShader='varying vec3 P,part; uniform vec3 scanner; uniform float gain; float band(float u){return exp(-u*u);}\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 n=inverseTransformDirection(normal,viewMatrix);
       vec3 r=reflect(normalize(P-cameraPosition),n);
       float a=atan(r.x,r.z);
@@ -72,6 +75,12 @@ function finish(color,roughness,metalness,gain,mobile=false){
       grain=mix(grain,.5,smoothstep(.35,1.2,length(fwidth(brush))));
       float occlusion=.57+.43*smoothstep(.012,.18,P.y);
       outgoingLight=response*occlusion*(.98+.039*grain);
+      #ifdef RANGE_STRIP
+      // Only the inlaid upper trim catches the moving rangefinder.
+      float sweep=dot(part.xz,scanner.xy)/.284;
+      float strip=band((part.y-.229)*313.)*smoothstep(.902,.995,sweep);
+      outgoingLight+=vec3(.22,1.18,2.62)*strip*scanner.z;
+      #endif
       #include <opaque_fragment>`)
   }
   return m
@@ -85,13 +94,6 @@ function turn(g,m,points){
 function leds(g,x,y,z,n,step=.023){
   const bars=lightBars(g,Array.from({length:n},(_,i)=>[i%4===0?pin:azure,.013,.007,x+(i-(n-1)/2)*step,y,z+.002]))
   return indicator(bars,panelGlow(g,x,y,z+.003,n*step*1.75,.064,0x1c91ff,.69))
-}
-// Short read/write pairs separated by quiet intervals. The lane-specific
-// clocks run on scene time, so pausing also holds the current light state.
-function transfer(t){
-  const x=t-Math.floor(t)
-  const pulse=(mid,width)=>1-T.MathUtils.smoothstep(Math.abs(x-mid),0,width)
-  return pulse(.22,.132)+.69*pulse(.46,.10)
 }
 function cabinet(g){
   // Independently latched electronics cartridges inside the left bulkhead.
@@ -119,19 +121,24 @@ function cabinet(g){
     for(let k=0;k<5;k++)box(unit,black,.012,.021,.006,-.184+.019*k,-.033,.043)
   }
   const ports=new Float32Array(6),lane=new Float32Array(4)
+  const link=bursts(1.93),jobs=[bursts(2.37),bursts(2.94),bursts(3.73)]
+  const power=wander(4.2)
   return (time,access)=>{
-    ports[0]=.73+.16*Math.sin(time*1.47)
-    const tick=time*.54+.072*Math.sin(time*2.47)
-    for(let i=1;i<6;i++)ports[i]=.076+(.85+.64*access)*transfer(tick-i*.072)
+    ports[0]=.72+.035*power(time)
+    for(let i=1;i<6;i++){
+      const t=time-i*.068
+      const packet=i<4?link(t):jobs[i-4](t-.17)
+      ports[i]=.075+packet*1.12+access*(i%2?.46:.21)
+    }
     network(ports)
     for(let j=0;j<3;j++){
-      const slot=time*(.49+.113*j)+j*.39+.107*Math.sin(time*1.83+j)
-      const read=transfer(slot)
-      lane[0]=.14+.28*access+1.26*read
-      lane[1]=.055+1.27*transfer(slot-.123)+.40*access
+      const job=jobs[j]
+      const busy=access*(j===1?.68:.23)
+      lane[0]=.14+busy+1.2*job(time)
+      lane[1]=.06+busy*.47+1.24*job(time-.115)
       if(j===1){
-        lane[2]=.085+1.23*transfer(slot-.206)
-        lane[3]=.065+(.93+access)*transfer(slot-.284)
+        lane[2]=.085+1.23*job(time-.189)
+        lane[3]=.065+busy+link(time-.311)
       }
       drives[j](lane)
     }
@@ -209,9 +216,13 @@ export function consoleBay(desk){
       link.quaternion.setFromUnitVectors(axis,direction.normalize())
     }
   })
+  const keysRead=bursts(3.17),keyLevels=new Float32Array(3)
   return {telescope,updateLights(time,access){
     activity(time,access)
-    keys(.57+.52*access)
+    keyLevels[0]=.62
+    keyLevels[1]=.19+.83*keysRead(time)+.42*access
+    keyLevels[2]=.13+.56*keysRead(time-.19)+.81*access
+    keys(keyLevels)
   }}
 }
 
@@ -303,7 +314,8 @@ export function pilotSeat(hall){
 export const roverHome=2.343
 export function serviceDisc(scene){
   const porcelain=finish(0xbab9be,.398,.62,.419,true)
-  const rim=finish(0xcacecf,.216,.89,.98,true)
+  const scanner={value:new T.Vector3()}
+  const rim=finish(0xcacecf,.216,.89,.98,true,scanner)
   const tungsten=finish(0x565968,.29,.78,.36,true)
   const gun=finish(0x252a34,.38,.75,.148,true)
   const g=group(scene,roverHome,.04*roverScale,.064)
@@ -362,12 +374,16 @@ export function serviceDisc(scene){
   const nose=lightBars(g,[[azure,.115,.014,0,.126,.398],[pin,.095,.006,0,.126,.402]])
   const running=indicator(nose,panelGlow(g,0,.127,.405,.269,.067,0x098aff,.55))
   const last=g.position.clone()
-  let speed=0
-  g.userData.signal=(time,dt)=>{
+  const pilot=wander(2.43),pulse=bursts(3.16)
+  let speed=0,inspection=0
+  g.userData.signal=(time,dt,close,still)=>{
+    inspection=still?0:inspection+((close?1:0)-inspection)*(1-Math.exp(-dt*2.4))
+    const phase=time*1.18+.42*pilot(time)
+    scanner.value.set(Math.sin(phase),Math.cos(phase),inspection*(.88+.34*pulse(time)))
     const motion=dt>0?Math.min(1,g.position.distanceTo(last)/(.19*dt)):0
     last.copy(g.position)
     speed+=(motion-speed)*(1-Math.exp(-dt*4.1))
-    running(T.MathUtils.lerp(.56+.22*Math.sin(time*2.23),1.18,speed))
+    running(T.MathUtils.lerp(.62+.14*pilot(time)+.41*pulse(time)+.18*inspection,1.18,speed))
   }
   consolidate(g)
   g.add(...wheels)

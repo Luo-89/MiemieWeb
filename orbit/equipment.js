@@ -1,4 +1,4 @@
-import {range,shuffleBag,starts} from './rhythm.js'
+import {range,shuffleBag,starts,wander,bursts} from './rhythm.js'
 import {ease,trackingAxis,probeLimits as limits} from './actuators.js'
 import * as T from './vendor/three.module.min.js'
 import {group,mesh,box,ring,disk,glow,panelGlow,lightBars,indicator,metalAA,black,night,blue,ice,paint,texture,TAU} from './hardware.js'
@@ -243,6 +243,7 @@ export function surveillance(g,schedule){
   consolidate(head)
   const pick=range(),zone=shuffleBag(3,pick,1)
   const home=[0,-.661,.237,.056]
+  const glance=wander(3.86,true),nod=wander(2.94),travel=wander(5.73)
   const swing=trackingAxis(0,.171,5,.107),reach=trackingAxis(home[3],.163,5,.119)
   let extension=home[3]
   let from=home,to=home,t=0,duration=0,lag=0,wait=pick(.55,1.65)
@@ -315,7 +316,7 @@ export function surveillance(g,schedule){
     }
     return {yaw,down}
   }
-  return (dt,idle,focus,instant,rover,milk,pad,monitor=false,manual)=>{
+  return (dt,idle,focus,instant,rover,milk,pad,monitor=false,manual,time=0)=>{
     if(instant){
       from=to=home
       t=duration=0
@@ -341,8 +342,10 @@ export function surveillance(g,schedule){
     const az=driveArm?manual.swing:target[0],stroke=driveArm?manual.reach:target[1]
     const shoulder=swing(az??swivel.rotation.y,step,instant,monitor,!!manual)
     const slide=reach(stroke??extension,step,instant,monitor,!!manual)
-    swivel.rotation.y=T.MathUtils.clamp(shoulder,...limits.swing)*(1-focus)+.079*focus
-    extension=T.MathUtils.clamp(slide,...limits.reach)*(1-focus)
+    const inspect=instant?0:focus
+    const advance=inspect*travel(time)
+    swivel.rotation.y=T.MathUtils.clamp(shoulder,...limits.swing)*(1-focus)+.079*focus+.016*advance
+    extension=T.MathUtils.clamp(slide,...limits.reach)*(1-focus)+.024*advance
     arm.extend(extension)
     pan.userData.length=arm.length+extension
     pan.userData.reach=extension
@@ -414,8 +417,8 @@ export function surveillance(g,schedule){
     // the optical feed remain aligned, even while retargeting.
     const yaw=T.MathUtils.clamp(slew(aim?aim.yaw:axis(1,.036,.958),step,instant,monitor,!!manual),-limits.pan,limits.pan)
     const down=T.MathUtils.clamp(tilt(aim?aim.down:axis(2,lag,1),step,instant,monitor,!!manual),limits.up,limits.down)
-    pan.rotation.y=yaw*(1-focus)-.079*focus
-    pitch.rotation.x=down*(1-focus)+.27*focus
+    pan.rotation.y=yaw*(1-focus)-.079*focus+.194*inspect*glance(time)
+    pitch.rotation.x=down*(1-focus)+.27*focus+.091*inspect*nod(time)
     // Label the visible subject only once it is inside the feed, rather
     // than announcing the next task while the lens is still turning.
     const margin=pan.userData.subject===kind?.39:.24
@@ -531,7 +534,7 @@ export function storageRack(hall,clock,schedule=starts()){
   box(rack,black,.792,.708,.054,0,1.943,.076,.022)
   box(rack,ti,.857,.143,.333,0,2.393,.018,.026)
   box(rack,dark,.865,.111,.086,0,2.398,.151,.013)
-  const headers=[]
+  const headers=[],levels=[wander(2.9),wander(3.4),wander(3.8)],sample=bursts(3.65)
   for(const [index,x] of [-.228,0,.228].entries()){
     cartridge(rack,x,[.91,.84,.965][index],index,clock)
     headers.push(light(rack,x,2.387,.196,.121))
@@ -784,8 +787,9 @@ export function storageRack(hall,clock,schedule=starts()){
   }
   function update(dt,idle,instant){
     for(let i=0;i<headers.length;i++){
-      const phase=clock.value*(1.43+i*.13)-i*1.96
-      headers[i](.76+.24*Math.sin(phase))
+      const t=clock.value
+      const check=instant?0:sample(t-i*.195)
+      headers[i](.71+.165*levels[i](t)+.33*check+(cycle>=0&&i===slot%3?.12:0))
     }
     if(instant){
       if(cycle>=0){retry=true;wait=1.2}

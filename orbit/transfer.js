@@ -87,17 +87,23 @@ function mark(g,id,x,y,z,w){
 // share one draw call after merging, and follow the station's pause clock.
 function activity(clock){
   const m=paint(0xffffff)
+  const phase={value:Math.random()*57}
   let channel=0
   m.onBeforeCompile=s=>{
     s.uniforms.elapsed=clock
+    s.uniforms.phaseSeed=phase
     s.vertexShader='varying float slot; varying vec2 lampUV;\n'+s.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\nslot=floor(uv.x);lampUV=vec2(fract(uv.x)*2.-1.,uv.y-.5);')
-    s.fragmentShader='uniform float elapsed; varying float slot; varying vec2 lampUV;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+    s.fragmentShader='uniform float elapsed,phaseSeed; varying float slot; varying vec2 lampUV;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
       float seed=fract(sin(slot*.364+1.13)*241.13);
-      float t=elapsed*(1.3+seed*1.6)+seed*48.;
+      float t=elapsed*(.91+seed*.91)+seed*48.+phaseSeed;
       float cycle=floor(t);
-      float activeDrive=smoothstep(.49,.77,fract(sin(cycle*3.157+slot)*93.21));
-      float pulse=smoothstep(0.,.19,fract(t))*(1.-smoothstep(.53,.96,fract(t)));
+      float job=fract(sin(cycle*3.157+slot)*93.21);
+      float delay=.22*fract(job*7.1);
+      float width=.25+.5*fract(job*5.3);
+      float activeDrive=smoothstep(.36,.71,job)*(.69+.31*fract(job*9.3));
+      float u=(fract(t)-delay)/width;
+      float pulse=smoothstep(0.,.32,u)*(1.-smoothstep(.57,1.,u));
       outgoingLight=mix(vec3(.03,.098,.145),seed>.73?vec3(.19,1.26,.91):vec3(.18,.66,1.8),
         activeDrive*pulse);
       vec2 aa=max(.002*vec2(1.),fwidth(lampUV)*.51);
@@ -644,16 +650,20 @@ export function insignia(g,clock){
   // lights on the physical bezel, away from the tiny strokes and pupils.
   art.anisotropy=8
   const face=new T.MeshBasicMaterial({map:art})
+  const offset={value:Math.random()*23}
   face.onBeforeCompile=s=>{
     s.uniforms.elapsed=clock
-    s.fragmentShader='uniform float elapsed;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+    s.uniforms.blinkSeed=offset
+    s.fragmentShader='uniform float elapsed,blinkSeed;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
       vec2 p=(vMapUv-.5)*vec2(768.,-768.);
       float footprint=max(length(dFdx(p)),length(dFdy(p)));
       float aa=clamp(footprint*.64,1.,26.);
       float detail=1.-smoothstep(3.,14.,footprint);
       outgoingLight=diffuseColor.rgb*vec3(.94,.96,1.)+vec3(.002,.006,.014);
-      float beat=mod(elapsed,12.8);
-      float blink=1.-smoothstep(.019,.126,min(abs(beat-3.4),abs(beat-10.8)));
+      float interval=floor(elapsed/5.8);
+      float pause=fract(sin(interval*4.13+blinkSeed)*832.3);
+      float beat=mod(elapsed,5.8)-1.45-3.37*pause;
+      float blink=1.-smoothstep(.019,.126,abs(beat));
       vec2 eye=vec2(abs(p.x)-47.,p.y+76.);
       float radius=mix(20.,4.,blink);
       float rise=blink*.019*eye.x*eye.x;
@@ -677,8 +687,10 @@ export function insignia(g,clock){
       float band=(1.-smoothstep(28.,49.,abs(word.y)))*(1.-smoothstep(179.,204.,abs(word.x)));
       float ink=mix(diffuseColor.g,smoothstep(.1,.69,diffuseColor.g),detail);
       float haze=textureLod(map,vMapUv,3.65).g*.63+textureLod(map,vMapUv,4.55).g*.37;
-      float breathe=.5-.5*cos(elapsed*1.12);
-      float phaseX=mod(elapsed+.42,8.7)*202.-323.;
+      float breathe=.5-.5*cos(elapsed*1.12+.71*sin(elapsed*.37));
+      float shimmer=floor(elapsed/9.3);
+      float offset=fract(sin(shimmer*1.87+blinkSeed)*324.73);
+      float phaseX=(mod(elapsed,9.3)-offset*4.6)*202.-323.;
       float glint=exp(-pow(abs(word.x+.42*word.y-phaseX)/58.,2.));
       float strength=band*(.045+.31*breathe+.58*glint)*(.45+.55*detail);
       outgoingLight+=strength*(vec3(.56,.81,1.)*ink+

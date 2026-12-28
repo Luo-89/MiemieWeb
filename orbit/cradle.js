@@ -1,3 +1,4 @@
+import {wander} from './rhythm.js'
 import {telemetry} from './motion.js'
 import * as T from './vendor/three.module.min.js'
 import {mesh,group,box,disk,ring,glow,texture,night,black,steel,blue,ice,TAU} from './hardware.js'
@@ -187,18 +188,30 @@ function bracket(g){
 }
 export function cradle(root,clock,bpm){
   bracket(root)
-  // The root provides wall yaw. Keep the mattress level in every mode.
-  const bed=group(root)
+  // Rotate only the shell and mattress about the cantilever's transverse
+  // pin. The wall shoe and the pin itself remain in the station frame.
+  const pin=group(root,0,-.244,0)
+  pin.name='cradle-trunnion'
+  pin.userData.articulated=true
+  const bed=group(pin,0,.244,0)
+  const swell=wander(6.7),air=wander(4.1)
   bed.name='level-cradle'
   const diffuser=shell(bed,clock,bpm)
   const base=diffuser.color.clone()
   fairing(bed)
   const halo=hood(bed)
   consolidate(bed)
-  return (time,weight)=>{
+  return (time,weight,still)=>{
+    // Slow the motion before the palms descend. Keep some motion even
+    // while deployed, with a swing of less than one degree each way.
+    const dock=T.MathUtils.smoothstep(weight,.35,.71)
+    const phase=TAU*time/7.4+.24*Math.sin(.37*time)
+    const peak=(.025+.004*swell(time))*(1-.48*dock)
+    pin.rotation.z=still?0:peak*Math.sin(phase)
     supports.value=T.MathUtils.smoothstep(weight,.773,.974)
-    const breath=.5-.5*Math.cos(time*TAU/6)
+    const breath=.5-.5*Math.cos(time*TAU/6+.57*air(time))
     diffuser.color.copy(base).multiplyScalar(.56+.68*breath)
     halo.material.opacity=.23+.19*breath+.09*weight
+    return pin.rotation.z
   }
 }

@@ -38,6 +38,11 @@ function shedding(geo,tips,clock){
   const event=new T.BufferAttribute(new Float32Array(count*4),4)
   const pick=range(8109),positions=[],params=[]
   let start=.53
+  // Give every fan its attachment point, including leaves that never fall.
+  for(const {base,start,end} of tips){
+    for(let j=start;j<end;j++)anchor.setXYZ(j,base.x,base.y,base.z)
+  }
+  tips=tips.filter(({base,size})=>base.x+base.z>-.08&&base.y>.67&&size>.096)
   const events=Math.min(64,tips.length)
   for(let i=0;i<events;i++){
     const [tip]=tips.splice(Math.floor(pick(0,tips.length)),1)
@@ -45,7 +50,6 @@ function shedding(geo,tips,clock){
     const x=radius*Math.cos(a),z=radius*Math.sin(a)
     const duration=pick(1.62,2.32)+.94*tip.base.y
     for(let j=tip.start;j<tip.end;j++){
-      anchor.setXYZ(j,...tip.base.toArray())
       event.setXYZW(j,start,duration,x,z)
     }
     for(let j=0;j<10;j++){
@@ -140,9 +144,7 @@ function canopy(root,clock){
         add(p,u*.5+.5,t+2*tint)
       }
     }
-    if(base.x+base.z>-.08&&base.y>.67&&size>.096){
-      tips.push({base,start,end:pos.length/3})
-    }
+    tips.push({base,size,start,end:pos.length/3})
   }
   // A short bole divides into several ascending leaders. Each fork starts
   // on its parent spline so the transmitting fibres meet at the joint.
@@ -223,14 +225,24 @@ function canopy(root,clock){
         vec3 p=position;
         vec3 N=normal;
         drift=0.;
-        float bend=p.y*p.y*.006;
-        float wind=clock*1.17+p.z*4.+p.x*2.;
-        p.x+=bend*sin(wind+p.y*1.7);
-        p.z+=bend*.6*cos(wind*.72+p.y*2.3);
+        // A gust crosses the crown diagonally. A leaf inherits the exact
+        // stem displacement, then twists about its petiole with a small lag.
+        vec3 root=uv.x<1.5?stemPoint:position;
+        float wind=clock*1.32-dot(root,vec3(2.7,1.25,-1.9));
+        float gust=.66+.23*sin(.44*wind+.38*clock)+.11*sin(wind*1.63);
+        float bend=root.y*root.y*.0135*gust;
+        vec2 shift=bend*vec2(sin(wind)+.29*sin(.67*wind+.16*clock),.61*cos(.87*wind));
         if(uv.x<1.5){
           float tip=mod(uv.y,2.);
-          p.y+=tip*tip*.009*sin(wind*2.1+floor(uv.y*.5)+p.y*5.);
+          float seed=floor(uv.y*.5);
+          float phase=wind*2.53+seed*1.18+.43*sin(.58*clock+seed);
+          float flex=gust*(.13*sin(phase)+.048*sin(phase*1.81+seed));
+          mat2 flutter=turn(flex*tip);
+          p.xy=root.xy+flutter*(position.xy-root.xy);
+          N.xy=flutter*N.xy;
+          p.z+=tip*tip*gust*.009*cos(phase*.83);
         }
+        p.xz+=shift;
         if(fallEvent.y>0.){
           float age=mod(clock-fallEvent.x,cycle);
           float f=min(1.,age/fallEvent.y);
@@ -249,7 +261,8 @@ function canopy(root,clock){
             p=center+rel*(1.-arrive)+(p-position)*(1.-smoothstep(0.,.23,f));
             drift=smoothstep(0.,.22,f)+arrive;
           }else{
-            p=stemPoint+(p-stemPoint)*smoothstep(.45,2.6,age-fallEvent.y);
+            vec3 bud=stemPoint+vec3(shift.x,0.,shift.y);
+            p=bud+(p-bud)*smoothstep(.45,2.6,age-fallEvent.y);
           }
         }
         leafUV=uv;

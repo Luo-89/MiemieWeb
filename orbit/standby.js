@@ -25,16 +25,30 @@ function sequence(count,period){
 
 // The full-resolution interactive texture stays bound. Idle images are
 // prepared once at half resolution and dissolve without repainting a canvas.
-function playlist(panel,maps,period){
+function playlist(panel,maps,period,clock,chart=false){
   const m=panel.getObjectByName('display').material
   const one={value:maps[0]},two={value:maps[1]},mixBy={value:0},idle={value:0}
-  m.customProgramCacheKey=()=> 'desk-slides'
+  m.customProgramCacheKey=()=>chart?'desk-trace':'desk-slides'
   m.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,{one,two,mixBy,idle})
-    s.fragmentShader='uniform sampler2D one,two;uniform float mixBy,idle;\n'+s.fragmentShader.replace(
+    Object.assign(s.uniforms,{one,two,mixBy,idle,readTime:clock})
+    s.fragmentShader='uniform sampler2D one,two;uniform float mixBy,idle,readTime;\n'+s.fragmentShader.replace(
       '#include <map_fragment>',`
       #include <map_fragment>
       vec3 slide=mix(texture2D(one,vMapUv).rgb,texture2D(two,vMapUv).rgb,mixBy);
+      // Let only the coloured ink catch the read light. The selected
+      // image, axis labels and recorded values stay perfectly still.
+      vec3 ink=diffuseColor.rgb;
+      float accent=smoothstep(.29,.62,max(ink.g-ink.r,ink.r-ink.b));
+      ${chart?`
+        float progress=fract(readTime*.161+.016*sin(readTime*.76))*1.46-.24;
+        float dist=(vMapUv.x-progress)*12.;
+        float mask=step(.093,vMapUv.x)*step(vMapUv.x,.94)*step(.17,vMapUv.y)*step(vMapUv.y,.75);
+        diffuseColor.rgb+=vec3(.44,.67,.76)*accent*mask*exp(-dist*dist);
+      `:`
+        float edge=step(.823,vMapUv.x)*smoothstep(.58,.86,ink.g)*accent;
+        float pass=sin(readTime*1.51+vMapUv.y*6.28);
+        diffuseColor.rgb+=vec3(.21,.35,.46)*edge*(.54+.46*pass);
+      `}
       diffuseColor.rgb=mix(diffuseColor.rgb,slide,idle);`)
   }
   const advance=sequence(maps.length,period)
@@ -47,9 +61,9 @@ function playlist(panel,maps,period){
     return 4*blend*(1-blend)*opacity
   }
 }
-export function standby(album,status,face,panels){
-  const photos=playlist(album,panels.photos,5.6)
-  const metrics=playlist(status,panels.metrics,7.3)
+export function standby(album,status,face,panels,clock){
+  const photos=playlist(album,panels.photos,5.6,clock)
+  const metrics=playlist(status,panels.metrics,7.3,clock,true)
   const arcs={value:routeMask()},weight={value:0},levels={value:new Float32Array(3)}
   const route=sequence(3,4.6)
   const signal=traffic(face)
