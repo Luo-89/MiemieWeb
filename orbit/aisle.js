@@ -4,11 +4,16 @@ import {clearance,clearLine,constrain,shell,smooth} from './avoidance.js'
 // A continuous eye-level centreline through the aisles, inset further
 // at the workstation and cot. Arc-length samples serve both directions.
 const count=96
-const loop=new CatmullRomCurve3([
-  [0,2.11],[1.06,1.92],[1.58,1.2],[1.42,.38],[1.16,-.45],
-  [.97,-1.28],[.27,-1.74],[-.68,-1.62],[-1.47,-1.03],
-  [-2.12,-.19],[-2.31,.84],[-1.84,1.74],[-.99,2.05]
-].map(([x,z])=>new Vector3(x,1.43,z)),true).getSpacedPoints(count).slice(0,count)
+function centreline(bend){
+  return new CatmullRomCurve3([
+    [0,2.11],[1.06,1.92],[1.58,1.2],[1.42,.38],[1.16,-.45],
+    ...bend,
+    [-2.12,-.19],[-2.31,.84],[-1.84,1.74],[-.99,2.05]
+  ].map(([x,z])=>new Vector3(x,1.43,z)),true).getSpacedPoints(count).slice(0,count)
+}
+const loop=centreline([[.97,-1.28],[.27,-1.74],[-.68,-1.62],[-1.47,-1.03]])
+// Leave more viewing distance to the warming station on the slow circuit.
+const circuit=centreline([[.92,-1.21],[.22,-1.42],[-.64,-1.22],[-1.51,-.92]])
 const at=i=>loop[(i+count)%count]
 const gap=p=>clearance(p.x,p.y,p.z)
 const bearing=v=>Math.atan2(v.x,-v.z)
@@ -17,11 +22,11 @@ const horizontal=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 
 // Find a visible connection, favouring shallow slopes. At low or high
 // eye levels it may be necessary to clear an overhang before changing height.
-function join(p){
+function join(p,route=loop){
   let best=Infinity,index=-1,via=[]
   const margin=Math.min(.045,Math.max(0,gap(p)))
   for(let i=0;i<count;i++){
-    const q=at(i),d=p.distanceTo(q)
+    const q=route[i],d=p.distanceTo(q)
     if(d>=best)continue
     if(clearLine(p,q,margin)){
       best=d;index=i;via=[]
@@ -44,8 +49,10 @@ function join(p){
 export function approaching(p,dir){
   return p.x*dir.x+p.z*dir.z>.48&&shell(p.x+dir.x*1.14,p.z+dir.z*1.14)<.08
 }
-export function alongWall(p,dir){
-  const {index,via}=join(p)
+export function alongWall(p,dir,cruising=false){
+  const route=cruising?circuit:loop
+  const at=i=>route[(i+count)%count]
+  const {index,via}=join(p,route)
   if(index<0)return null
   const tangent=new Vector3().subVectors(at(index+2),at(index-2)).normalize()
   const sign=dir.dot(tangent)<-.05?-1:1

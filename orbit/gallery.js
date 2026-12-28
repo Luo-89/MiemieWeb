@@ -63,7 +63,7 @@ const load=src=>new T.TextureLoader().loadAsync(src)
 const painted=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
 export async function start(report){
   // A previously cached entry page may predate the pilot controls.
-  if(!$('#joystick')||!$('#driver')||!$('#armReadout')||!$('#walk')){
+  if(!$('#joystick')||!$('#driver')||!$('#armReadout')||!$('#cruise')){
     const url=new URL(location.href)
     if(!url.searchParams.has('refresh')){
       url.searchParams.set('refresh',Date.now())
@@ -105,7 +105,35 @@ export async function start(report){
   await painted()
   let current=-1,yaw=0,turn=0,pitch=0,photo=0,metric=0,moment=0,city=0,dolly=1
   let ride=0,paused=false,optIn=false,cut=null
-  const walker=navigator3d()
+  const cruiseButton=$('#cruise'),walkHint=$('#walking span')
+  const idleIcon=cruiseButton.querySelector('path').getAttribute('d'),idleHint=walkHint.textContent
+  const walker=navigator3d(milk,active=>{
+    cruiseButton.setAttribute('aria-pressed',active)
+    cruiseButton.lastChild.textContent=active?'停止巡航':'自动巡航'
+    cruiseButton.querySelector('path').setAttribute('d',active?'M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0M10 9v6m4-6v6':idleIcon)
+    walkHint.textContent=active?'拖动环视或按移动键即可接管':idleHint
+  })
+  // Some mobile browsers omit the synthetic click immediately after a
+  // canvas swipe. Accept a deliberate touch release once, even then.
+  let cruiseTap=null,lastTouch=-Infinity
+  cruiseButton.onpointerdown=e=>{
+    if(e.isPrimary&&e.pointerType==='touch'){
+      cruiseTap={id:e.pointerId,x:e.clientX,y:e.clientY}
+      cruiseButton.setPointerCapture(e.pointerId)
+    }
+  }
+  cruiseButton.onpointercancel=()=>{cruiseTap=null}
+  cruiseButton.onpointerup=e=>{
+    if(cruiseTap?.id!==e.pointerId)return
+    const travel=Math.hypot(e.clientX-cruiseTap.x,e.clientY-cruiseTap.y)
+    cruiseTap=null
+    lastTouch=e.timeStamp
+    if(travel<12&&walking&&!cut)walker.toggleCruise()
+  }
+  cruiseButton.onclick=e=>{
+    if(e.detail&&e.timeStamp-lastTouch<700)return
+    if(walking&&!cut)walker.toggleCruise()
+  }
   let walking=false,resumeWalk=false,showing=false,showTime=0,frozen=false,part=null,auto=false
   const chapters=$('#chapters')
   shots.forEach(([label],i)=>chapters.add(new Option(String(i+1).padStart(2,'0')+'  '+label,i)))
@@ -301,6 +329,7 @@ export async function start(report){
   }
   motionPreference.addEventListener('change',()=>{
     optIn=false
+    walker.stopCruise()
     if(ride){paused=reduced;homeState()}
   })
   $('#board').onclick=$('#chase').onclick=()=>changeView(1)
@@ -479,7 +508,11 @@ export async function start(report){
   document.onfullscreenchange=()=>full.title=document.fullscreenElement?'退出全屏':'全屏'
   addEventListener('keydown',e=>{
     if(['INPUT','SELECT'].includes(e.target.tagName)&&e.key!=='Escape')return
-    if(e.key==='Escape'){select(-1);return}
+    if(e.key==='Escape'){
+      if(walker.cruising)walker.stopCruise(true)
+      else select(-1)
+      return
+    }
     if(showing){
       if(e.key==='ArrowRight')jump(part.i+1)
       if(e.key==='ArrowLeft')jump(part.i-1)
@@ -541,6 +574,7 @@ export async function start(report){
   }
   view.onpointerdown=e=>{
     if(ride||cut||showing)return
+    if(walking)walker.stopCruise()
     const touch=e.pointerType==='touch'
     if(touch){
       touches.set(e.pointerId,{x:e.clientX,y:e.clientY})
@@ -631,7 +665,7 @@ export async function start(report){
       }
     }
   }
-  view.onwheel=e=>{
+  cruiseButton.onwheel=view.onwheel=e=>{
     if(ride||cut||showing)return
     if(current<0){
       e.preventDefault()
@@ -658,7 +692,7 @@ export async function start(report){
     // Keep the guided tour on wall time. Don't fast-forward machinery
     // through a hidden tab, a long render stall or reduced motion.
     transition(dt)
-    const still=reduced&&!showing&&!(ride&&optIn)
+    const still=reduced&&!showing&&!(ride&&optIn)&&!walker.cruising
     if(progress===1)tourTime+=dt
     elapsed=still?0:elapsed+(paused||frozen?0:Math.min(dt,ride?.075:.18))
     last=ms
@@ -693,7 +727,7 @@ export async function start(report){
       mix=trip.apply(progress,shot,camera.position,aim)
     }else progress=1
     const inside=showing?part.i>0:(progress<1?camera.position:shot.pos).z<2.86
-    animate(clock.value,view.height,turn,part?.focus??current,moment,still,city,ride,inputRide,inside,boarding)
+    animate(clock.value,view.height,turn,part?.focus??current,moment,still,city,ride,inputRide,inside,boarding,walker.subject)
     if(showing)shot=viewAt(part,phase(),devices)
     if(ride&&!boarding)shot=rideShot(paused?0:Math.min(dt,.075))
     if(progress===1){

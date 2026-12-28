@@ -109,7 +109,7 @@ export function build(scene,clock,profile,bpm,panels,earth,terrain,lighting){
   const hand=new T.Vector3(),filteredHand=new T.Vector3(-1.65,1.29,-2.15)
   const patrolState={station:'',observe:0,distance:0,hand:new T.Vector3(-1.65,1.29,-2.15),attention:0}
   const notice=servo(1.56),attend=servo(2.68)
-  function animate(time,pixels,turn,current,moment,instant,city,ride=0,input,inside=false,boarding=false){
+  function animate(time,pixels,turn,current,moment,instant,city,ride=0,input,inside=false,boarding=false,walkFocus=null){
     const dt=Math.min(.18,Math.max(0,time-previous))
     previous=time
     entry.visible=inside||ride!==0&&!boarding
@@ -129,12 +129,12 @@ export function build(scene,clock,profile,bpm,panels,earth,terrain,lighting){
     }
     patrolState.hand.lerp(filteredHand,1-Math.exp(-dt*2.7))
     const {station}=patrolState
-    const visit=current<0?station:''
+    const visit=current<0?walkFocus||station:''
     const active=emit(current===4||current===0?1:visit==='island'?.87:0,dt,instant)
     if(active>0&&!awake)delay=stagger(.07,.108)
     awake=active>0
     project(active,delay)
-    const target=current===3?1:0
+    const target=current===3||walkFocus==='cot'?1:0
     if(unfolding!==Boolean(target)){
       unfolding=Boolean(target)
       pace=tempo(.91,1.045)

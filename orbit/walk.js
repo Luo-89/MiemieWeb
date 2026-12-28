@@ -1,11 +1,12 @@
 import * as T from './vendor/three.module.min.js'
 import {avoidance,constrain} from './avoidance.js'
 import {alongWall,approaching,wrap} from './aisle.js'
+import {cruise} from './cruise.js'
 
 const {sin,cos}=Math
 const {clamp}=T.MathUtils
 const scaleFor=aspect=>Math.max(.825,1.065*aspect/1.86,Math.min(1.065,aspect))
-export function navigator3d(){
+export function navigator3d(milk,onCruise){
   const pos=new T.Vector3(),aim=new T.Vector3(),velocity=new T.Vector3()
   const steering=avoidance()
   const pressed=new Set(),pad=document.querySelector('#walkPad')
@@ -14,11 +15,26 @@ export function navigator3d(){
   let wantedYaw=0,wantedPitch=0
   const before=new T.Vector3(),travel=new T.Vector3(),ahead=new T.Vector3()
   let course=null,stickAngle=null,heading=0,turnRate=0,lookHold=0,stalled=0,pace=1
+  let cruising=false,pilot=null
+  function stopCruise(brake=false){
+    if(!brake)pilot=null
+    if(!cruising)return
+    cruising=false
+    onCruise(false)
+  }
+  function toggleCruise(){
+    if(cruising){stopCruise(true);return}
+    if(stick!==null||pressed.size||lookHold===Infinity)return
+    clear()
+    cruising=true
+    onCruise(true)
+  }
   function releaseCourse(){
     steering.reset()
     course=null;stickAngle=null;stalled=0;turnRate=0;pace=1
   }
   function clear(){
+    stopCruise()
     releaseCourse();lookHold=0
     pressed.clear();axes.setScalar(0);velocity.setScalar(0)
     wantedYaw=yaw;wantedPitch=pitch
@@ -80,6 +96,7 @@ export function navigator3d(){
   }
   pad.onpointerdown=e=>{
     if(stick!==null)return
+    stopCruise()
     stick=e.pointerId;pad.setPointerCapture(stick);moveStick(e)
   }
   pad.onpointermove=moveStick
@@ -90,7 +107,7 @@ export function navigator3d(){
     pad.firstElementChild.style.translate='0 0'
   }
   for(const b of document.querySelectorAll('[data-rise]')){
-    b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);pressed.add(b.dataset.rise)}
+    b.onpointerdown=e=>{stopCruise();b.setPointerCapture(e.pointerId);pressed.add(b.dataset.rise)}
     b.onlostpointercapture=()=>pressed.delete(b.dataset.rise)
   }
   window.addEventListener('blur',clear)
@@ -109,14 +126,17 @@ export function navigator3d(){
       pitch=wantedPitch=Math.asin(clamp(dir.y,-.9999,.9999))
       zoom=target=clamp(camera.zoom/scaleFor(camera.aspect),.86,2.42)
     },
-    clear,
-    press(code){pressed.add(code)},
+    clear,toggleCruise,stopCruise,
+    get cruising(){return cruising},
+    get subject(){return cruising?pilot?.subject:null},
+    press(code){stopCruise();pressed.add(code)},
     get target(){return target},
     get moving(){return stick!==null||pressed.size>0||velocity.lengthSq()>.005||
       Math.abs(wantedYaw-yaw)+Math.abs(wantedPitch-pitch)>.007||Math.abs(zoom-target)>.015},
-    zoom(n){target=clamp(n,.86,2.42)},
+    zoom(n){stopCruise();target=clamp(n,.86,2.42)},
     endLook(){if(lookHold===Infinity)lookHold=2.2},
     look(dx,dy,touch=false){
+      stopCruise()
       lookHold=Infinity;turnRate=0
       wantedYaw+=dx*(touch?1.94:2.45)/Math.max(500,innerWidth)/zoom
       wantedPitch=clamp(wantedPitch-dy*1.56/Math.max(420,innerHeight)/zoom,-1.558,1.558)
@@ -134,7 +154,17 @@ export function navigator3d(){
       // After the first translation always turn about the chosen eye point.
       if(!arriving&&wish.lengthSq())entrance=false
       if(entrance)pos.set(-.695*sin(yaw),1.43,2.005+.695*cos(yaw))
-      if(!arriving){
+      if(!arriving&&cruising&&!pilot){
+        entrance=false
+        pilot=cruise(pos,yaw,pitch,milk,!assist,zoom)
+        if(!pilot)stopCruise()
+      }
+      if(!arriving&&pilot){
+        const frame=pilot.tick(step,!cruising)
+        yaw=wantedYaw=frame.yaw
+        pitch=wantedPitch=frame.pitch
+        if(frame.stopped)pilot=null
+      }else if(!arriving){
         velocity.lerp(wish,1-Math.exp(-step*13))
         advance(step,assist)
       }
