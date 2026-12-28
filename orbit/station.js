@@ -1,4 +1,5 @@
 import {starts,range} from './rhythm.js'
+import {encounters} from './encounters.js'
 import {standby} from './standby.js'
 import {servo,patrol} from './actuators.js'
 import {cityUV} from './atlas.js'
@@ -55,7 +56,7 @@ function display(root,map,scale,x,y,z){
 }
 export function build(scene,clock,profile,bpm,panels,earth,terrain,lighting){
   const hall=group(scene)
-  const schedule=starts()
+  const schedule=starts(),respond=encounters()
   const {milk,arms,entry}=interior(hall,earth,clock,schedule)
   const pod=group(scene)
   const baby=island(pod,clock,profile,bpm)
@@ -78,6 +79,7 @@ export function build(scene,clock,profile,bpm,panels,earth,terrain,lighting){
   const mapPanel=display(map,terrain,.478,0,0,0)
   const face=mapPanel.getObjectByName('display')
   const screens=standby(album,status,face,panels,clock)
+  const workScreen=status.getObjectByName('display')
   const pointer=mesh(face,new T.RingGeometry(.046,.052,48),new T.MeshBasicMaterial({color:0xffd69c}),0,0,.005)
   const rover=serviceDisc(scene)
   const drive=patrol(rover,scene.children.find(o=>o.isReflector).material.uniforms.bot.value,schedule)
@@ -116,7 +118,7 @@ export function build(scene,clock,profile,bpm,panels,earth,terrain,lighting){
   pickVolume(11,.17,.32,.21,.32)
   const actuators=[0,1.54,1.74,0,2.17].map(seconds=>seconds&&servo(seconds))
   const direction=servo(.55)
-  let position=0
+  let position=0,armsParked=false
   const emit=servo(1.62)
   const idle=servo(.71)
   let version=panels.album.version+panels.chart.version,read=0
@@ -134,10 +136,13 @@ export function build(scene,clock,profile,bpm,panels,earth,terrain,lighting){
     if(entry.visible)entry.userData.tickOrrery(time)
     schedule.tick(dt)
     const weights=actuators.map((step,i)=>step&&step(i===current?1:0,dt,instant))
-    milk.update(dt,current<0,instant)
     // Hold the rendezvous point while boarding. In the close-up the
     // wheels finish braking before starting a small in-place scan.
-    if(!boarding)Object.assign(patrolState,drive(dt,current>=0,instant,ride!==0,milk.working,input?.command,current===6,time))
+    const callCot=current===3||walkFocus==='cot'
+    const park=current>=0&&current!==3
+    if(!boarding)Object.assign(patrolState,drive(dt,park,instant,ride!==0,milk.working,input?.command,current===6,time,callCot))
+    const cues=respond(dt,rover.position,patrolState,current<0&&!boarding,instant,milk)
+    milk.update(dt,current<0,instant,cues.supply)
     // Observe the working area, not every oscillation of the wrist.
     patrolState.warming=milk.warming
     const nearby=ride&&['desk','rack'].includes(patrolState.shot?.station)
@@ -153,7 +158,7 @@ export function build(scene,clock,profile,bpm,panels,earth,terrain,lighting){
     if(active>0&&!awake)delay=stagger(.07,.108)
     awake=active>0
     project(active,delay)
-    const target=current===3||walkFocus==='cot'?1:0
+    const target=callCot||cues.lift?1:0
     if(unfolding!==Boolean(target)){
       unfolding=Boolean(target)
       pace=tempo(.91,1.045)
@@ -162,16 +167,19 @@ export function build(scene,clock,profile,bpm,panels,earth,terrain,lighting){
     const speed=direction(Math.sign(target-position)*pace,dt,instant)
     position=instant?target:T.MathUtils.clamp(position+speed*dt/5.4,0,1)
     const rock=updateCradle(time,position,instant)
-    arms.update(position,rock)
+    // Folded links are rigid. Solve the joints only during travel or
+    // while the two palms are tracking the rocking bed.
+    if(position>0||!armsParked)arms.update(position,rock)
+    armsParked=position===0
     const rack=atRack(visit==='rack'?1:0,dt,instant)
     const task=working(milk.working?1:0,dt,instant)
     lighting(time,position,Math.max(rack*.7,task),atCot(visit==='cot'?1:0,dt,instant))
-    const transition=screens(dt,idle(current===1||current===4?0:1,dt,instant),instant,visit)
+    const transition=screens(dt,idle(current===1||current===4?0:1,dt,instant),instant,current<0?walkFocus:null,cues.display)
     const revision=panels.album.version+panels.chart.version
     read=revision===version?read*Math.exp(-dt*2.8):1
     version=revision
-    updateLights(time,instant?0:Math.max(transition,read))
-    rover.userData.signal(time,dt,current===6,instant)
+    updateLights(time,instant?0:Math.max(transition,read,cues.read))
+    rover.userData.signal(time,dt,current===6,instant,cues.reply)
     const [u,v]=cityUV[city]
     pointer.position.set((u-.5)*3.15,(.5-v)*3.15*.5625,.005)
     pointer.visible=current===5
@@ -186,7 +194,7 @@ export function build(scene,clock,profile,bpm,panels,earth,terrain,lighting){
     telescope[1](status.position)
     status.scale.setScalar(.157+.205*weights[4])
     const lifting=position>.012&&position<.994
-    aimHead(dt,current<0,weights[2],instant,rover,milk,lifting?support:null,ride===2,input?.gimbal,time)
+    aimHead(dt,current<0,weights[2],instant,rover,milk,lifting?support:null,ride===2,input?.gimbal,time,cues.watch?workScreen:null)
   }
   return {hall,devices,exhibits,animate,milk,arms,patrolState}
 }

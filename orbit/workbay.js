@@ -376,14 +376,14 @@ export function serviceDisc(scene){
   const last=g.position.clone()
   const pilot=wander(2.43),pulse=bursts(3.16)
   let speed=0,inspection=0
-  g.userData.signal=(time,dt,close,still)=>{
+  g.userData.signal=(time,dt,close,still,reply=0)=>{
     inspection=still?0:inspection+((close?1:0)-inspection)*(1-Math.exp(-dt*2.4))
     const phase=time*1.18+.42*pilot(time)
     scanner.value.set(Math.sin(phase),Math.cos(phase),inspection*(.88+.34*pulse(time)))
     const motion=dt>0?Math.min(1,g.position.distanceTo(last)/(.19*dt)):0
     last.copy(g.position)
     speed+=(motion-speed)*(1-Math.exp(-dt*4.1))
-    running(T.MathUtils.lerp(.62+.14*pilot(time)+.41*pulse(time)+.18*inspection,1.18,speed))
+    running(T.MathUtils.lerp(.62+.14*pilot(time)+.41*pulse(time)+.18*inspection,1.18,speed)+.38*reply)
   }
   consolidate(g)
   g.add(...wheels)

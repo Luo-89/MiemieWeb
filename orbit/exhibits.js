@@ -11,7 +11,9 @@ export const exhibits=[
   ['双目巡检云台','STEREO VISION','替你望遍星海，也守着你入睡。',
     [1.26,2.20,-.52],[1.17,1.93,1.05],[1.46,1.99,1.30],1.16,.936,{target:[1.229,2.11,-.52],shortY:-.105}],
   ['智能托护摇篮','CRADLE SYSTEM','双臂轻轻合拢，托住你的第一个梦。',
-    [2.36,1.39,-.73],[2.77,2.09,1.52],[1.32,2.09,1.97],1.03,.56,{target:[2.32,1.31,-.66],shortScale:.825,shortY:-.13}],
+    // Reserve the aisle below the arms for the visiting rover. Keep the
+    // shot fixed throughout arrival, with the car clear of the caption.
+    [1.925,.935,-.63],[.96,1.92,2.36],[1.32,2.09,1.97],.91,.56,{target:[2.32,1.31,-.66],shortScale:.956}],
   ['生长遥测终端','GROWTH TELEMETRY','曲线悄悄抬头，你又长大了一点。',
     [-2.33,1.545,-1.17],[-1.23,1.65,.04],[-1.013,1.65,.364],1.24,.521,{shortScale:.93}],
   ['地球记忆航图','EARTH ATLAS','三座城的灯火，连成回家的路。',

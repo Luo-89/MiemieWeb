@@ -316,7 +316,7 @@ export function surveillance(g,schedule){
     }
     return {yaw,down}
   }
-  return (dt,idle,focus,instant,rover,milk,pad,monitor=false,manual,time=0)=>{
+  return (dt,idle,focus,instant,rover,milk,pad,monitor=false,manual,time=0,desk=null)=>{
     if(instant){
       from=to=home
       t=duration=0
@@ -334,11 +334,11 @@ export function surveillance(g,schedule){
     // and carriage before solving the ray from the new optical centre.
     const step=manual?manual.dt:dt
     const driveArm=monitor&&manual
-    const watching=monitor?locked:following
+    const watching=monitor?locked:desk&&!pad?'desk':following
     const roverAngle=Math.atan2(rover.position.z,rover.position.x)
     const target=watching==='rover'?[.095+.214*Math.sin(roverAngle),.185+.155*Math.cos(roverAngle)]:
       (watching==='bottle'||watching==='warmer')?[-.156,.264]:watching==='cradle'||watching==='bed'?[.316,.035]:
-      watching==='pod'?[.202,.129]:[axis(0,0,.84),axis(3,.09,1)]
+      watching==='desk'?[-.168,-.048]:watching==='pod'?[.202,.129]:[axis(0,0,.84),axis(3,.09,1)]
     const az=driveArm?manual.swing:target[0],stroke=driveArm?manual.reach:target[1]
     const shoulder=swing(az??swivel.rotation.y,step,instant,monitor,!!manual)
     const slide=reach(stroke??extension,step,instant,monitor,!!manual)
@@ -359,6 +359,15 @@ export function surveillance(g,schedule){
       if(pad){
         aim=sight(pad.getWorldPosition(subject))
         if(aim)kind='cradle'
+      }else if(idle&&desk&&!monitor){
+        // The console blocks the floor at the desk. Prefer the vehicle
+        // while visible, then hold on the actual raised display.
+        if(following!=='desk')aim=sight(subject.copy(rover.position).setY(.205))
+        if(aim)kind='rover'
+        else{
+          aim=sight(desk.getWorldPosition(subject))
+          if(aim)kind='desk'
+        }
       }else if(idle){
         if(milk.working&&!job)followJob=pick()<.76
         job=milk.working
@@ -785,11 +794,11 @@ export function storageRack(hall,clock,schedule=starts()){
     heated=onBase?jar:null
     warmer.update(ease(leg,4.2,5.12),extension?ease(elapsed,4.2,extension-5.12):0)
   }
-  function update(dt,idle,instant){
+  function update(dt,idle,instant,checkIn=0){
     for(let i=0;i<headers.length;i++){
       const t=clock.value
       const check=instant?0:sample(t-i*.195)
-      headers[i](.71+.165*levels[i](t)+.33*check+(cycle>=0&&i===slot%3?.12:0))
+      headers[i](.71+.165*levels[i](t)+.33*check+.23*checkIn+(cycle>=0&&i===slot%3?.12:0))
     }
     if(instant){
       if(cycle>=0){retry=true;wait=1.2}
@@ -821,6 +830,11 @@ export function storageRack(hall,clock,schedule=starts()){
   }
   pose(0)
   return {slide,doors,jars,pose,update,grip,heater:warmer.tap,
+    // Shorten only the idle wait. The same docking, pickup and heating
+    // logic still owns the gripper and must finish the current movement.
+    requestCheck(){
+      if(cycle<0&&!retry)wait=Math.min(wait,1.05)
+    },
     get working(){return cycle>2.37&&cycle<13.39+extra},
     get warming(){return !!heated},
     get tracked(){return heated||grip},

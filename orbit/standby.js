@@ -77,16 +77,17 @@ export function standby(album,status,face,panels,clock){
         #include <opaque_fragment>`)
   }
   let last=''
-  return (dt,idle,instant,visit)=>{
+  return (dt,idle,instant,visit,request)=>{
     signal(dt,instant)
     const arrival=visit!==last?visit:''
     last=visit
     weight.value=instant?0:idle
     const step=dt*weight.value
-    const {from,to,blend}=route(step,arrival==='map')
+    const {from,to,blend}=route(step,arrival==='map'||request==='route')
     levels.value.fill(0)
     levels.value[from]=1-blend
     levels.value[to]=blend
-    return Math.max(photos(step,weight.value,arrival==='desk'),metrics(step,weight.value))
+    return Math.max(photos(step,weight.value,arrival==='desk'||request==='album'),
+      metrics(step,weight.value,request==='chart'))
   }
 }

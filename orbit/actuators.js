@@ -140,8 +140,9 @@ export function patrol(rover,lamp,schedule){
       through:0,lens:frame(.946,1.042),arrival:0,turn:duration*frame(.97,1.12),
       back:duration*frame(1.03,1.17),hold:frame(2.12,4.07)}
   }
+  const service=range()
   function rest(){
-    if(!guided)return pick(2.25,5.25)
+    if(!guided)return state.station==='cot'?service(5.3,8.1):pick(2.25,5.25)
     if(!shot)compose(state.station)
     const arm=shot.station==='rack'&&shot.arrival>.25
     shot.turn=Math.max(2.7,shot.turn*(1-.47*shot.arrival))
@@ -165,6 +166,39 @@ export function patrol(rover,lamp,schedule){
       if(mask&(1<<i))stops.push({station,end:lap*lapLength+distances[Math.round(u*steps/turn)]+pick(-.095,.095)})
     })
     lap++
+  }
+  // A request can extend a running leg or shorten its cruise section,
+  // but never reverse the wheels or interrupt a braking ramp.
+  let called=false
+  function requestCot(){
+    const base=Math.floor(state.distance/lapLength)*lapLength
+    const local=state.distance-base
+    const dwell=service(5.6,8.4)
+    if(!leg&&(local<.32||local>lapLength-1.21)){
+      state.station='cot'
+      wait=Math.max(wait,dwell)
+      return
+    }
+    if(leg?.station==='cot')return
+    const stop={station:'cot',end:base+lapLength-service(.07,.33)}
+    if(leg){
+      const {start,v,span,t,duration}=leg
+      const runway=start+Math.max(span,t+span*.5)*v+.018
+      // Brake on the far edge of the apron if the near edge is already
+      // behind us. Once past it, approach on the next lap without reversing.
+      if(runway>stop.end)stop.end=runway<=base+lapLength+.39?runway:stop.end+lapLength
+      if(t<duration-span&&runway<=stop.end){
+        Object.assign(leg,stop,{duration:(stop.end-start)/v+span})
+        stops.length=0
+        lap=Math.floor(stop.end/lapLength)
+        return
+      }
+      if(stop.end-leg.end<.46)return
+    }
+    stops.length=0
+    stops.push(stop)
+    lap=Math.floor(stop.end/lapLength)
+    if(!leg)wait=Math.min(wait,service(.25,.82))
   }
   function depart(){
     const start=state.distance
@@ -190,10 +224,12 @@ export function patrol(rover,lamp,schedule){
   }
   const scan=wander(4.2,true),inspect=servo(1.42)
   let bearing=0
-  return (dt,park,instant,ride=false,working=false,command={},close=false,time=0)=>{
+  return (dt,park,instant,ride=false,working=false,command={},close=false,time=0,callCot=false)=>{
     // Keep the inspection sweep out of the route's odometry and manual
     // heading. The two wheels counter-rotate about the stationary axle.
     const previousDistance=state.distance,previousYaw=rover.rotation.y-bearing
+    state.approach=''
+    state.eta=Infinity
     const weight=inspect(close?1:0,dt,instant)
     bearing=instant?0:.298*weight*scan(time)
     if(instant){
@@ -206,6 +242,7 @@ export function patrol(rover,lamp,schedule){
       state.control='manual'
     }
     if(driver.mode){
+      called=false
       leg=shot=null
       stops.length=0
       state.station=''
@@ -244,6 +281,9 @@ export function patrol(rover,lamp,schedule){
       if(guided&&leg)compose(leg.station)
       if(state.station)wait=rest()
     }
+    const requested=callCot&&!guided&&!instant&&!park
+    if(requested&&!called)requestCot()
+    called=requested
     const step=dt*speed(park?0:1,close?dt*3:dt,instant)
     if(instant){
       state.station=''
@@ -283,6 +323,10 @@ export function patrol(rover,lamp,schedule){
           leg=null
         }
       }
+    }
+    if(leg){
+      state.approach=leg.station
+      state.eta=leg.duration-leg.t
     }
     state.shot=shot
     state.observe=0
