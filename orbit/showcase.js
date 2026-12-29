@@ -14,7 +14,7 @@ export function chapter(t){
   return {i,label,length,f:(t-starts[i])/length}
 }
 const rad=Math.PI/180, lens=Math.tan(42.8*rad/2)
-const {smoothstep,lerp,clamp}=MathUtils
+const {smoothstep,smootherstep,lerp,clamp}=MathUtils
 export function entrance(aspect,compact=aspect<=1.2){
   const distance=compact?6.84:clamp(10.49/aspect,5.91,6.54)
   return {pos:new Vector3(0,1.684,distance),aim:new Vector3(0,1.087,0),offset:0,zoom:compact?1.08:1.31}
@@ -85,8 +85,7 @@ const film=spline([
   [70,0,1.684,5.91,360,-5.768,33.31]
 ])
 
-// Portrait needs more clearance at the glass, canopy and badge. Corrections
-// are in world space, with a separate vertical lens for a 9:19.5 display.
+// Base corrections in metres and vertical degrees for the mobile aisle.
 const mobile=spline([
   [0,0,0,40],[3,0,.11,52],[6,0,.27,68],
   [8,0,.58,77],[10,0,.47,72],[12,0,.34,64],[14,0,.38,66],
@@ -97,18 +96,23 @@ const mobile=spline([
   [57,.05,0,71],[59,0,0,73],[63,0,.25,78],
   [65,0,.31,73],[67,0,.18,61],[69,0,.05,44],[70,0,0,40]
 ])
+const portraitAspect=9/16
+function hold(t,start,inPlace,leave,end){
+  return smootherstep(t,start,inPlace)*(1-smootherstep(t,leave,end))
+}
 export function viewAt({i,f},aspect,compact=aspect<=1.2){
   const t=starts[i]+f*shots[i][1]
   const edge=Math.min(t,duration-t)
   const home=entrance(aspect,compact)
   if(edge<=0)return home
-  const a=1-smoothstep(aspect,.46,1.45)
+  // Use the recorded 9:16 path on tall phones. Blend back to the existing
+  // framing on wider displays, leaving the landscape path untouched.
+  const a=1-smoothstep(Math.max(aspect,portraitAspect),.46,1.45)
   const [dx,dz,vertical]=mobile(t)
   const [x,y,z,yaw,pitch,fov]=film(t)
   const blend=smoothstep(edge,0,1.15)
   const pos=new Vector3(x+dx*a,y,z+dz*a+(home.pos.z-5.91)*smoothstep(z,2.86,5.91))
-  const tight=clamp(.46/aspect,1,1.16)
-  const wide=Math.atan(Math.tan(vertical*rad/2)*tight)
+  const wide=Math.atan(Math.tan(vertical*rad/2))
   const lensAngle=lerp(fov*rad/2,wide,a)
   let zoom=lerp(lens/Math.tan(lensAngle),home.zoom,smoothstep(z,compact?3.6:5.45,5.91))
   const homeTilt=Math.atan2(home.aim.y-home.pos.y,home.pos.z)
@@ -120,7 +124,21 @@ export function viewAt({i,f},aspect,compact=aspect<=1.2){
     zoom=lerp(home.zoom,zoom,blend)
     pos.lerp(home.pos,1-blend)
   }
-  const angle=(t<duration/2?yaw:yaw-360)*rad*blend
+  let angle=(t<duration/2?yaw:yaw-360)*rad*blend
+  if(aspect<1){
+    const weight=1-smoothstep(aspect,portraitAspect,1)
+    const cot=weight*hold(t,16,18.8,19.5,22)
+    const tree=weight*hold(t,24,28,33,36.5)
+    const badge=weight*hold(t,46,51,53,57)
+    pos.x-=.157*badge+.076*tree
+    pos.z-=.036*tree
+    angle-=2.25*rad*cot
+    tilt-=3.3*rad*tree
+    // Widen the field as the camera approaches the glass to preserve
+    // horizontal coverage on tall phones without changing the entrance.
+    const fit=lerp(1,clamp(aspect/portraitAspect,.72,1),hold(t,5.5,11,60,66))
+    zoom*=fit*(1+.094*badge-.028*tree+.049*cot)
+  }
   const aim=new Vector3(Math.sin(angle),Math.tan(tilt),-Math.cos(angle)).add(pos)
   return {pos,aim,zoom,offset:0}
 }
