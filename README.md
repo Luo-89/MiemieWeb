@@ -2,7 +2,7 @@
 
 还没见面，先听见了你的心跳。
 
-**[打开倒计时主页](https://luo-89.github.io/MiemieWeb/)**　·　[查看全部提交](https://github.com/Luo-89/MiemieWeb/commits/main/)
+**[打开主页](https://luo-89.github.io/MiemieWeb/)**
 
 [![咩咩的倒计时主页。蓝色粒子勾勒出宝宝的轮廓，右侧显示倒计时、孕育进度和进舱按钮。](docs/countdown.jpg)](https://luo-89.github.io/MiemieWeb/)
 
