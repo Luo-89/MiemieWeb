@@ -9,19 +9,81 @@ const paper=document.createElement('canvas');paper.width=384;paper.height=224;
 const ink=paper.getContext('2d'),faceMap=new T.CanvasTexture(paper);
 faceMap.colorSpace=T.SRGBColorSpace;faceMap.generateMipmaps=false;faceMap.minFilter=T.LinearFilter;
 let lastFace='';
-function expression(b){
+// These animated details belong to the face texture, not the GLB tracks.
+const expressive=new Set(['Dizzy','Downcast','Cry','Laugh'])
+function feeling(name,t,amount,smile,shut){
+ const laugh=name==='Laugh',cry=name==='Cry',sad=cry||name==='Downcast',tau=2*Math.PI;
+ const oval=(x,y,w,h,c)=>{ink.fillStyle=c;ink.beginPath();ink.ellipse(x,y,w,h,0,0,tau);ink.fill()};
+ const arc=(x,y,w,bend)=>{ink.beginPath();ink.moveTo(x-w,y);ink.quadraticCurveTo(x,y+bend,x+w,y);ink.stroke()};
+ for(const [x,y,dir] of [[-26.4,185.9,-1],[26.4,185.9,1]]){
+   ink.save();ink.translate(x,y);
+   const glow=ink.createRadialGradient(0,0,0,0,0,15);
+   glow.addColorStop(0,'rgba(255,128,109,'+amount*(laugh?.66:.33)+')');
+   glow.addColorStop(1,'rgba(255,144,127,0)');
+   ink.save();ink.translate(8*dir,-12);ink.scale(1,.56);ink.fillStyle=glow;ink.fillRect(-15,-15,30,30);ink.restore();
+   if(name==='Dizzy'){
+     ink.rotate(dir*t*4.3);ink.beginPath();
+     for(let k=0;k<=64;k++){
+       const r=.6+k*.145,a=k*.196;
+       ink.lineTo(Math.cos(a)*r,Math.sin(a)*r)
+     }
+     ink.lineWidth=3.9;ink.strokeStyle='#653423';ink.stroke();
+     ink.lineWidth=2.05;ink.strokeStyle='#ffe091';ink.stroke()
+   }else{
+     if(sad){
+       ink.save();ink.translate(0,(shut?7:12)+Math.sin(6*t)*.4);ink.rotate(-dir*.43);
+       ink.globalAlpha=amount;ink.lineWidth=1.95;arc(0,0,5.9,2);ink.restore()
+     }
+     if(shut)arc(0,0,7.6,laugh?9:-6);
+     if(sad&&(!shut||cry)){
+       oval(dir*2,shut?-3.3:-6.4,4.2,1.55,'rgba(138,216,255,'+amount*.85+')');
+       oval(dir*3,shut?-3:-6,1.48,.61,'rgba(244,252,255,'+amount+')')
+     }
+     if(cry&&shut){
+       const f=(t*1.12+(dir>0?.37:0))%1;
+       ink.globalAlpha=amount*Math.min(1,f*8,(1-f)*5);
+       const u=dir*(4+2*f),v=-4-19*f*f;
+       oval(u,v,1.85,2.7,'#86d4f4');oval(u-.41,v+.89,.77,1,'#efffff')
+     }
+   }
+   ink.restore()
+ }
+ ink.save();ink.translate(0,165.3);
+ if(laugh){
+    const w=9+7*(smile-1),h=4+20*(smile-1);
+    ink.fillStyle='#401e2a';ink.beginPath();ink.moveTo(-w,3);ink.quadraticCurveTo(0,-.6,w,3);
+    ink.bezierCurveTo(w*.89,-h,-w*.88,-h,-w,3);ink.fill();ink.clip();
+    oval(0,-.77*h,8.7,5.4,'#ff9785')
+ }else if(sad){
+   const h=cry?1.1+.8*Math.sin(15*t):0;
+   arc(0,-2,6,5+h);
+   if(cry)oval(0,-1.3,4.4,h,'#44212a')
+ }else{
+   ink.beginPath();
+   for(let i=-8;i<=8;i++)ink.lineTo(i,1.23*Math.sin(i*.72+t*6));
+   ink.stroke()
+ }
+ ink.restore()
+}
+function expression(b,clip,time,blend){
  const eyelid=b.Blink_L.scale.y, smile=b.Mouth.scale.x;
  const shut=eyelid<.32, happy=smile>1.085, oh=smile<.81, sleepy=smile<.97&&!oh;
  const joy=Math.round(Math.max(0,smile-1)*28);
- const key=[shut,joy,oh,sleepy,happy].join();
- for(const m of rig.eyes)m.visible=!shut;
- rig.mouth.visible=!oh&&!happy;
+
+ const amount=blend*T.MathUtils.smoothstep(Math.min(time,clip.duration-time),.17,.56);
+ const mood=amount>.23&&expressive.has(clip.name)?clip.name:'';
+ // The eyes and drops keep moving even when the blink and mouth tracks hold.
+ const tick=Math.floor(time*24);
+ const key=mood?mood+tick+shut+joy:[shut,joy,oh,sleepy,happy].join();
+ for(const m of rig.eyes)m.visible=!shut&&mood!=='Dizzy';
+ rig.mouth.visible=!mood&&!oh&&!happy;
  if(lastFace===key)return;
  lastFace=key;
  // Canvas coordinates in the rest projection, mm, +Y up, projected onto Face.
  ink.setTransform(1,0,0,1,0,0);ink.clearRect(0,0,384,224);
  ink.setTransform(3,0,0,-3,192,3*210);
  ink.lineCap='round';ink.lineWidth=2.05;ink.strokeStyle='#41222a';
+ if(mood){feeling(mood,tick/24,amount,smile,shut);faceMap.needsUpdate=true;return}
  for(const [x,y] of [[-26.4,185.9],[26.4,185.9]]){
    const dir=x<0?-1:1;
    if(happy||sleepy||oh){
@@ -204,9 +266,20 @@ function lambMaterial(name){
       light*=vec3(.97,.826,.73);
       light+=vec3(.68,.60,.51)*panel(R,key,33.)+vec3(.26,.22,.175)*fresnel+vec3(.33,.22,.17)*panel(R,fill,16.);
     #endif
-    #ifdef MASK
-      vec2 uv=(P.xy*1000.-vec2(-64.,135.3333))/vec2(128.,74.6667);
+    #if defined(MASK) || defined(AMBER)
+      vec2 mm=P.xy*1000.;
+      #ifdef AMBER
+        // Compensate for foreshortening at the curved lower rim.
+        mm.y=179.5+(mm.y-179.5)*.74;
+      #endif
+      vec2 uv=(mm-vec2(-64.,135.3333))/vec2(128.,74.6667);
       vec4 paint=texture2D(expressionMap,uv);
+      #ifdef AMBER
+        // The iris stands proud of the face. Project only the blue-white
+        // tear film onto its lower edge, keeping the warm blush on the cheek.
+        paint.a=min(1.,paint.a*1.2)*smoothstep(.28,.7,paint.b);
+        paint.rgb=mix(vec3(.04,.56,1.08),vec3(.94,1.,1.),smoothstep(.39,.92,paint.r));
+      #endif
       light=mix(light,paint.rgb,paint.a*smoothstep(.055,.074,P.z));
     #endif
     // Local window, equipment and reflected blue light add to the baked occlusion.
@@ -442,9 +515,9 @@ function attachLamb(scene,doc,array){
      bones.forEach((b,i)=>{prev[i].p.copy(b.position);prev[i].q.copy(b.quaternion);prev[i].s.copy(b.scale)})
      age=last?0:1;last=name
    }
-   const clip=clips[name]
+   const clip=clips[name],time=actor.time%clip.duration
    bones.forEach((b,i)=>{b.position.fromArray(nodes[i].translation);b.quaternion.identity();b.scale.setScalar(1)})
-   for(const {curve,dest} of clip.tracks)dest.fromArray(curve.evaluate(actor.time%clip.duration))
+   for(const {curve,dest} of clip.tracks)dest.fromArray(curve.evaluate(time))
    if(name==='Walk'||name==='Trot'){
      for(const b of [byName.Foot_L,byName.Foot_R])b.position.z=.018+(b.position.z-.018)*actor.stride
    }
@@ -459,7 +532,7 @@ function attachLamb(scene,doc,array){
    byName.Head.rotateY(actor.look)
    bones[0].updateMatrixWorld(true)
    bones.forEach((b,i)=>matrices.value[i].multiplyMatrices(b.matrixWorld,inv[i]))
-   expression(byName);shadow()
+   expression(byName,clip,time,Math.min(1,age/.24));shadow()
    if(studio){
      tint.value.set(.92,.94,1.02)
      spill.value.set(.10,.21,.39)
