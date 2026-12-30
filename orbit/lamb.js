@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js'
+import {moods,paintMood} from './emotions.js?v=1'
 
 // Actor-space joint matrices stay separate from the ship transform.
 export const scale=1.27
@@ -71,7 +72,7 @@ function expression(b,clip,time,blend){
  const joy=Math.round(Math.max(0,smile-1)*28);
 
  const amount=blend*T.MathUtils.smoothstep(Math.min(time,clip.duration-time),.17,.56);
- const mood=amount>.23&&expressive.has(clip.name)?clip.name:'';
+ const mood=amount>.23&&(clip.pose||expressive.has(clip.name))?clip.name:'';
  // The eyes and drops keep moving even when the blink and mouth tracks hold.
  const tick=Math.floor(time*24);
  const key=mood?mood+tick+shut+joy:[shut,joy,oh,sleepy,happy].join();
@@ -83,7 +84,11 @@ function expression(b,clip,time,blend){
  ink.setTransform(1,0,0,1,0,0);ink.clearRect(0,0,384,224);
  ink.setTransform(3,0,0,-3,192,3*210);
  ink.lineCap='round';ink.lineWidth=2.05;ink.strokeStyle='#41222a';
- if(mood){feeling(mood,tick/24,amount,smile,shut);faceMap.needsUpdate=true;return}
+ if(mood){
+   if(clip.pose)paintMood(ink,mood,tick/24,amount,shut)
+   else feeling(mood,tick/24,amount,smile,shut)
+   faceMap.needsUpdate=true;return
+ }
  for(const [x,y] of [[-26.4,185.9],[26.4,185.9]]){
    const dir=x<0?-1:1;
    if(happy||sleepy||oh){
@@ -127,7 +132,7 @@ function initRig(doc,array){
    });
    return {name:c.name,duration,tracks}
  });
- rig={bones,nodes,byName,inv,eyes:[],mouth:null,clips:Object.fromEntries(clips.map(c=>[c.name,c]))}
+ rig={bones,nodes,byName,inv,eyes:[],mouth:null,clips:Object.fromEntries([...clips,...moods].map(c=>[c.name,c]))}
 }
 function lambMaterial(name){
  const wool=name==='Mantle'||name==='Forelock';
@@ -617,7 +622,8 @@ function attachLamb(scene,doc,array){
    const clip=clips[name],time=actor.time%clip.duration
    bones.forEach((b,i)=>{b.position.fromArray(nodes[i].translation);b.quaternion.identity();b.scale.setScalar(1)})
    for(const {curve,dest} of clip.tracks)dest.fromArray(curve.evaluate(time))
-   if(name!=='Idle'){
+   if(clip.pose)clip.pose(byName,name,time,clip.duration)
+   else if(name!=='Idle'){
      earPose(byName.Ear_L,-1,name,time,clip.duration)
      earPose(byName.Ear_R,1,name,time,clip.duration)
    }

@@ -8,7 +8,11 @@ const cues={
   Doze:     [.83,.28,'sleepy'],
   Dizzy:    [.33,.24,'surprise'],
   Downcast: [.76,.32,'sad'],
-  Cry:      [.98,.38,'sad']
+  Cry:      [.98,.38,'sad'],
+  Hurt:     [1.33,.27,'sad'],
+  Shy:      [1.52,.21,'nuzzle'],
+  Surprise: [.35,.42,'surprise'],
+  Hug:      [.95,.48,'cuddle']
 }
 // Listen, sniff twice, or nod. Leave the ear flick and glance silent.
 const idleCalls=['curious',null,'nuzzle',null,'cuddle']

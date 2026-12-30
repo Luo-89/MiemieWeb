@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js'
 import {partnerStage} from './partner-stage.js'
-import {partnerSound} from './partner-sound.js?v=voice-1'
+import {partnerSound} from './partner-sound.js?v=moods-1'
 
 const gestures=[
   ['Wave','挥手','M5 11 4 8a1.4 1.4 0 0 1 2.6-1l2 4-1.9-6a1.4 1.4 0 0 1 2.7-.8l2 6-1.2-7a1.4 1.4 0 0 1 2.8-.4l1.3 7 .2-5a1.4 1.4 0 0 1 2.8.1v8l1.6-2a1.6 1.6 0 0 1 2.6 1.8L18 19c-3 5-10 3-12-2l-2-5q0-2 2-1l2 3M2 16l1 3M20 4l1 3'],
@@ -14,8 +14,15 @@ const gestures=[
   ['Turn','转身','M5 8a8 8 0 1 1-1 7M5 3v5h5M13 8l3 4-3 4'],
   ['Dizzy','晕乎','M12 12c-2-3 4-4 4 0 0 6-10 6-10-1 0-10 15-10 15 0 0 12-18 13-18 1'],
   ['Downcast','难过','M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M7 10l2-1m6 0 2 1M8 16q4-5 8 0'],
-  ['Cry','哭泣','M3 12a9 9 0 1 1 17 4M7 10l3-1m4 0 3 1m-6 7q2-3 5 0M7 13q-6 8 0 8t0-8Z']
+  ['Cry','哭泣','M3 12a9 9 0 1 1 17 4M7 10l3-1m4 0 3 1m-6 7q2-3 5 0M7 13q-6 8 0 8t0-8Z'],
+  ['Angry','生气','M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M6 9l4 2m4 0 4-2M9 11v1m6-1v1m-6 5q3-3 6 0'],
+  ['Hurt','委屈','M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M6 9l4-2m4 0 4 2M7 11a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0m7 0a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0M10 16q2-2 4 0'],
+  ['Shy','害羞','M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M7 11q1.5-3 3 0m4 0q1.5-3 3 0M7 14l-1 1m3-1-1 1m8-1-1 1m3-1-1 1m-7 1q2 2 4 0'],
+  ['Surprise','惊讶','M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M8 9v2m8-2v2m-6 5a2 2 0 1 0 4 0 2 2 0 1 0-4 0'],
+  ['Comfort','安慰','M3 13h3l4-2h5a2 2 0 0 1 0 4h-4m6-1 3-2q3 0 1 3l-6 5-9-1H3M12 9 8 5a2.5 2.5 0 0 1 4-3 2.5 2.5 0 0 1 4 3Z'],
+  ['Hug','求抱抱','M3 11a9 9 0 0 1 18 0M8 8q1-2 2 0m4 0q1-2 2 0m-6 3q2 2 4 0M2 12q-1 8 8 9a2 2 0 0 0 1-4l-5-3m16-2q1 8-8 9a2 2 0 0 1-1-4l5-3']
 ]
+const pages=[['更多','M5 12h.1m6.9 0h.1m6.9 0h.1'],['情绪','M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M8 10v1m8-1v1m-8 3q4 5 8 0'],['返回','M20 12H4m6-6-6 6 6 6']]
 const $=s=>document.querySelector(s)
 const clamp=T.MathUtils.clamp
 
@@ -73,7 +80,7 @@ export function partnerPreview(companion,planet,expose,preference,cancelTouch){
     page=n
     for(let i=0;i<7;i++){
       const btn=bar.children[i]
-      const [,label,path]=i<6?gestures[page*6+i]:page?['','返回','M20 12H4m6-6-6 6 6 6']:['','更多','M5 12h.1m6.9 0h.1m6.9 0h.1']
+      const [label,path]=i<6?gestures[page*6+i].slice(1):pages[page]
       btn.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"'+(i===6&&!page?' style="stroke-width:3.6"':'')+'/></svg>'+label
       btn.setAttribute('aria-label',i===6?label+'动作列表':label)
     }
@@ -88,12 +95,16 @@ export function partnerPreview(companion,planet,expose,preference,cancelTouch){
     actor.gesture=i<0?{kind:Math.floor(5*Math.random()),t:0,length:0}:null
     voice.begin(actor.action)
     if(i>=0)next=(i+1)%gestures.length
-    if(i>=0&&Math.floor(i/6)!==page)showPage(1-page)
+    if(i>=0&&Math.floor(i/6)!==page)showPage(Math.floor(i/6))
     else mark()
   }
   for(let i=0;i<7;i++){
     const btn=document.createElement('button')
-    btn.onclick=()=>i===6?showPage(1-page):play(page*6+i)
+    btn.onclick=()=>{
+      if(i<6)return play(page*6+i)
+      showPage((page+1)%pages.length)
+      next=page*6
+    }
     bar.append(btn)
   }
   const pointers=new Map()
@@ -139,7 +150,8 @@ export function partnerPreview(companion,planet,expose,preference,cancelTouch){
     if(companion)companion.resetPose()
     else loading??=loadPreview()
     reset()
-    next=0;showPage(0);play(-1)
+    const first=new URLSearchParams(location.search).has('emotions')?2:0
+    next=first*6;showPage(first);play(-1)
     panel.hidden=false
     $('#returnPlan').focus({preventScroll:true})
   }
@@ -203,7 +215,7 @@ export function partnerPreview(companion,planet,expose,preference,cancelTouch){
       }
     }
     voice.tick(actor,step,preference.matches)
-    stage.frame(yaw,pitch,zoom)
+    stage.frame(yaw,pitch,zoom,preference.matches?0:dt)
     companion.draw(actor,stage.camera,step,true)
     actor.restart=false
     expose(stage.scene,stage.camera)
