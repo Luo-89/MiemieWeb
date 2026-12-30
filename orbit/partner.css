@@ -35,7 +35,7 @@
 body:has(#partner:not([hidden])) :is(header,#focus,.shading){display:none}
 #partner{position:fixed;inset:0;z-index:3;pointer-events:none;text-shadow:0 2px 10px #020d21}
 #partnerProgress{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at center,#123256,#050e20 78%);color:#ffe1ae;letter-spacing:.14em}
-#partner:has(#partnerProgress:not([hidden])) :is(#resetPose,#spin,.partnerTools){display:none}
+#partner:has(#partnerProgress:not([hidden])) :is(#resetPose,#partnerVoice,#spin,.partnerTools){display:none}
 #spin{position:absolute;inset:0;cursor:grab;touch-action:none;pointer-events:auto;outline-offset:-4px}
 #spin:active{cursor:grabbing}
 .partnerBar{
@@ -43,6 +43,9 @@ body:has(#partner:not([hidden])) :is(header,#focus,.shading){display:none}
   right:max(3.5vw,env(safe-area-inset-right));display:flex;justify-content:space-between;
 }
 .partnerBar button{min-height:44px;font-size:14px}
+#partnerVoice{margin-left:auto;margin-right:10px;width:44px;padding:0}
+#partnerVoice[aria-pressed=true] svg{color:#85f4ea}
+#partnerVoice[aria-pressed=true] .muted,#partnerVoice[aria-pressed=false] .waves{display:none}
 .partnerTitle{position:absolute;top:max(5vh,env(safe-area-inset-top));width:100%;text-align:center}
 .partnerTitle small{display:flex;align-items:center;justify-content:center;gap:12px;letter-spacing:.34em;font-size:12px;color:#ffd597}
 .partnerTitle small:before,.partnerTitle small:after{content:"";width:56px;height:1px;background:linear-gradient(90deg,transparent,#e6b673)}

@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js'
 import {partnerStage} from './partner-stage.js'
+import {partnerSound} from './partner-sound.js?v=voice-1'
 
 const gestures=[
   ['Wave','挥手','M5 11 4 8a1.4 1.4 0 0 1 2.6-1l2 4-1.9-6a1.4 1.4 0 0 1 2.7-.8l2 6-1.2-7a1.4 1.4 0 0 1 2.8-.4l1.3 7 .2-5a1.4 1.4 0 0 1 2.8.1v8l1.6-2a1.6 1.6 0 0 1 2.6 1.8L18 19c-3 5-10 3-12-2l-2-5q0-2 2-1l2 3M2 16l1 3M20 4l1 3'],
@@ -34,6 +35,7 @@ function tickIdle(actor,dt){
 
 export function partnerPreview(companion,planet,expose,preference,cancelTouch){
   const trigger=$('#planet'),panel=$('#partner'),pad=$('#spin'),bar=$('#gestures')
+  const voice=partnerSound($('#partnerVoice'))
   const home=companion?.root.parent,point=new T.Vector3()
   const actor={action:'Idle',time:0,x:0,z:0,yaw:0,look:0,pitch:0,stride:1}
   let stage,yaw,pitch,zoom,active=-1,page=0,next=0
@@ -84,6 +86,7 @@ export function partnerPreview(companion,planet,expose,preference,cancelTouch){
     actor.restart=true
     actor.cycles=actor.action==='Walk'?3:actor.action==='Trot'?4:1
     actor.gesture=i<0?{kind:Math.floor(5*Math.random()),t:0,length:0}:null
+    voice.begin(actor.action)
     if(i>=0)next=(i+1)%gestures.length
     if(i>=0&&Math.floor(i/6)!==page)showPage(1-page)
     else mark()
@@ -102,6 +105,7 @@ export function partnerPreview(companion,planet,expose,preference,cancelTouch){
   function clear(){pointers.clear();tap=false}
   function close(){
     clear()
+    voice.close()
     if(home)home.add(companion.root)
     companion?.resetPose()
     panel.hidden=true
@@ -129,6 +133,7 @@ export function partnerPreview(companion,planet,expose,preference,cancelTouch){
   }
   trigger.onclick=()=>{
     cancelTouch()
+    voice.open()
     stage??=partnerStage()
     if(home)stage.scene.add(companion.root)
     if(companion)companion.resetPose()
@@ -197,6 +202,7 @@ export function partnerPreview(companion,planet,expose,preference,cancelTouch){
         else play(-1)
       }
     }
+    voice.tick(actor,step,preference.matches)
     stage.frame(yaw,pitch,zoom)
     companion.draw(actor,stage.camera,step,true)
     actor.restart=false

@@ -8,7 +8,7 @@
   <title>咩咩的成长舱 · 轨道展厅</title>
   <link rel="icon" href="../orbit.svg">
   <link rel="stylesheet" href="./gallery.css?v=mobile-1">
-  <link rel="stylesheet" href="./partner.css?v=future-1">
+  <link rel="stylesheet" href="./partner.css?v=voice-1">
   <link rel="preload" href="./earth.webp" type="image/webp" as="image" crossorigin>
   <link rel="preload" href="./memories.webp" type="image/webp" as="image" crossorigin>
   <script>
@@ -24,7 +24,7 @@
   <script type="importmap">
     {"imports":{
       "./lamb.js":"./lamb.js?v=ears-1",
-      "./partner.js":"./partner.js?v=gestures-1",
+      "./partner.js":"./partner.js?v=voice-1",
       "./encounters.js":"./encounters.js?v=coord-1",
       "./cradle.js":"./cradle.js?v=breeze-1",
       "./rhythm.js":"./rhythm.js?v=breeze-1",
@@ -135,6 +135,7 @@
     <div id="spin" tabindex="0" role="button" aria-label="轻点悠悠切换动作，拖动或按方向键环绕观察"></div>
     <div class="partnerBar">
       <button id="returnPlan"><svg viewBox="0 0 24 24"><path d="M10 5L3 12L10 19M4 12H21"/></svg>未来计划</button>
+      <button id="partnerVoice" aria-label="悠悠叫声" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="waves" d="M16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12"/><path class="muted" d="m16 10 5 5m0-5-5 5"/></svg></button>
       <button id="resetPose" aria-label="重置视角"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/><circle cx="12" cy="12" r="2"/></svg><span>重置视角</span></button>
     </div>
     <div class="partnerTitle">
