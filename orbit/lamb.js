@@ -450,6 +450,74 @@ function idlePose(b,g){
  }
 }
 
+// Add to the rig's baked springs in local space. Sample by clip time so
+// scrubbing, frame skips and crossfades all give the same ear pose.
+const laughBeats=[.72,1.11,1.44,2.05,2.44,2.76]
+const sobBeats=[1.18,1.53,2.22,2.63,2.96]
+function earPose(ear,side,name,time,duration){
+ const t=time-side*.035,phase=2*Math.PI*t/duration
+ const smooth=T.MathUtils.smoothstep
+ const hold=(a,b,c,d)=>smooth(t,a,b)*(1-smooth(t,c,d))
+ const pulse=(at,width)=>1-smooth(Math.abs(t-at),0,width)
+ // Degrees relative to the clip. Positive lift perks up the tip, positive
+ // reach turns the inner ear toward the face.
+ let lift=0,reach=0
+ switch(name){
+ case 'Doze':{
+   const sleep=hold(.63,1.74,4.26,5.04)
+   lift=-(32+2*side+1.6*Math.sin(2*phase-.6))*sleep
+        -3*pulse(1.76,.34)+7*pulse(5.06,.22)-2*pulse(5.31,.17)
+   reach=12*sleep
+   break
+ }
+ case 'Downcast':
+ case 'Cry':{
+   const cry=name==='Cry',low=hold(.28,1.12,duration-.85,duration-.09)
+   lift=-(cry?23:16)*low
+   reach=8*low
+   if(cry)for(const beat of sobBeats)lift+=4*pulse(beat+.095,.16)
+   break
+ }
+ case 'Dizzy':{
+   const sway=hold(.25,.83,2.7,3.48)
+   lift=sway*(-8-7*side*Math.sin(phase*2.6-1.25))
+   reach=side*5*sway*Math.cos(phase*2.6)
+   break
+ }
+ case 'Curious':{
+   const listen=hold(.34,.98,2.21,3.09)
+   lift=(side<0?14:-10)*listen
+   reach=(side<0?16:3)*listen
+   break
+ }
+ case 'Wave':
+   lift=(side<0?12:6)*hold(.35,.84,2.39,3.08)-4*pulse(.33,.23)+4*pulse(1.7,.26)
+   break
+ case 'Laugh':
+   lift=7*hold(.24,.68,2.87,3.42)
+   for(const beat of laughBeats)lift+=7*pulse(beat+.09,.16)-3*pulse(beat-.07,.14)
+   break
+ case 'Hop':
+   lift=-9*pulse(.75,.19)+9*pulse(1.01,.17)-8*pulse(1.22,.16)+4*pulse(1.45,.2)
+   break
+ case 'Wag':
+   lift=hold(.12,.64,2.71,3.33)*(5+4*Math.sin(3*phase-.8))
+   break
+ case 'Turn':
+   lift=6*pulse(.5,.4)-5*pulse(3.05,.3)+3*pulse(3.32,.22)
+   reach=side*7*hold(.58,1.72,1.94,3.09)
+   break
+ case 'Walk':
+   lift=-3.5*Math.cos(2*phase-.55)+side*1.5*Math.sin(phase)
+   break
+ case 'Trot':
+   lift=-6*Math.cos(2*phase-2.95)
+   break
+ }
+ ear.rotateY(-side*reach*Math.PI/180)
+ ear.rotateZ(side*lift*Math.PI/180)
+}
+
 function shade(root){
  const contact={value:[new T.Vector3(),new T.Vector3()]},lift={value:0},settled={value:0}
  const shadow=new T.Mesh(new T.PlaneGeometry(.68,.68),new T.ShaderMaterial({
@@ -549,6 +617,10 @@ function attachLamb(scene,doc,array){
    const clip=clips[name],time=actor.time%clip.duration
    bones.forEach((b,i)=>{b.position.fromArray(nodes[i].translation);b.quaternion.identity();b.scale.setScalar(1)})
    for(const {curve,dest} of clip.tracks)dest.fromArray(curve.evaluate(time))
+   if(name!=='Idle'){
+     earPose(byName.Ear_L,-1,name,time,clip.duration)
+     earPose(byName.Ear_R,1,name,time,clip.duration)
+   }
    if(studio&&name==='Idle'&&actor.gesture)idlePose(byName,actor.gesture)
    if(name==='Walk'||name==='Trot'){
      if(!studio){
