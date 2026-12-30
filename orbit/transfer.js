@@ -431,6 +431,34 @@ function flask(g,m,h){
   cylinder(g,cover,.048,.009,h)
   cylinder(g,blue,.054,.005,.068)
 }
+// Longitude-dependent cloud bands make the spin visible even with a fixed light.
+function amberPlanet(){
+  const clouds=texture(512,256,(ctx,w,h)=>{
+    ctx.fillStyle='#ffb44a'
+    ctx.fillRect(0,0,w,h)
+    for(const [y,width,color,phase] of [
+      [48,24,'#ffe4a1',0],[73,7,'#c66521',1],[91,13,'#ffdf8b',2],
+      [116,5,'#ffe7a3',0],[145,24,'#d47729',3],[154,8,'#ffcc64',2],
+      [177,12,'#fff0b6',1],[202,19,'#ed8a31',4]
+    ]){
+      ctx.beginPath()
+      for(let x=0;x<=w;x+=2){
+        const u=x/w*TAU
+        ctx.lineTo(x,y+9*Math.sin(u+phase)+4*Math.cos(3*u+phase)+2*Math.sin(5*u))
+      }
+      ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke()
+    }
+    for(const x of [65,321]){
+      ctx.fillStyle='#fff1b1'
+      ctx.beginPath();ctx.ellipse(x,134,24,9,-.16,0,TAU);ctx.fill()
+      ctx.fillStyle='#b9531d'
+      ctx.beginPath();ctx.ellipse(x,134,17,6,-.16,0,TAU);ctx.fill()
+    }
+  })
+  clouds.wrapS=T.RepeatWrapping
+  return new T.MeshStandardMaterial({map:clouds,emissiveMap:clouds,emissive:0xffffff,
+    roughness:.34,metalness:.33,emissiveIntensity:.14})
+}
 function orrery(g){
   g.name='orrery'
   cylinder(g,seal,.099,.026,.013)
@@ -450,20 +478,34 @@ function orrery(g){
     mesh(band,new T.TorusGeometry(radius,.0024,6,48),brass,0,y,0).rotation.x=Math.PI/2
   }
   const satellites=[]
-  for(const [r,tilt,angle,m] of [[.112,.45,.4,edge],[.146,1.16,-.24,brass],[.176,-.39,-.48,nickel]]){
+  for(const [r,tilt,angle,m] of [[.112,.45,.4,edge],[.139,1.16,-.24,brass],[.176,-.39,-.48,nickel]]){
     const orbit=group(globe)
     orbit.rotation.set(tilt,0,angle,'ZXY')
     mesh(orbit,new T.TorusGeometry(r,.004,8,64),m)
     const carrier=group(orbit)
-    mesh(carrier,new T.SphereGeometry(m===edge?.012:.014,20,14),m===edge?ice:brass,r,0,0)
+    const planet=mesh(carrier,new T.SphereGeometry(m===edge?.012:.014,32,20),m===edge?ice:brass,r,0,0)
+    if(m===nickel){
+      planet.name='companion-planet'
+      planet.material=amberPlanet()
+    }
     satellites.push(carrier)
   }
   g.traverse(o=>{if(o.isMesh)o.userData.keepLocal=true})
-  return time=>{
+  const outer=satellites[2],planet=outer.children[0]
+  let lit=0
+  return (time,focus=false,dt=0,instant=false)=>{
     band.rotation.y=time*.39
     satellites[0].rotation.z=time*.83+.22
     satellites[1].rotation.z=time*.48+2.61
-    satellites[2].rotation.z=time*.29-1.43
+    // One revolution per minute. Counter the carrier's roll before spinning
+    // about the tilted polar axis, so the two rotations remain independent.
+    const angle=1.13+time*TAU/60
+    outer.rotation.z=angle
+    planet.rotation.set(.24,time*TAU/16,-angle-.36,'ZXY')
+    const k=instant?1:1-Math.exp(-dt*6)
+    lit+=((focus?1:0)-lit)*k
+    planet.scale.setScalar(1+.46*lit)
+    planet.material.emissiveIntensity=.16+.64*lit
   }
 }
 function windowShelf(place){

@@ -1,0 +1,484 @@
+import * as T from './vendor/three.module.min.js'
+
+// Actor-space joint matrices stay separate from the ship transform.
+export const scale=1.27
+const matrices={value:[]}, tint={value:new T.Vector3()},spill={value:new T.Vector3()}
+const fibers=[], mobile=matchMedia('(pointer:coarse),(max-width:640px)').matches
+let rig
+const paper=document.createElement('canvas');paper.width=384;paper.height=224;
+const ink=paper.getContext('2d'),faceMap=new T.CanvasTexture(paper);
+faceMap.colorSpace=T.SRGBColorSpace;faceMap.generateMipmaps=false;faceMap.minFilter=T.LinearFilter;
+let lastFace='';
+function expression(b){
+ const eyelid=b.Blink_L.scale.y, smile=b.Mouth.scale.x;
+ const shut=eyelid<.32, happy=smile>1.085, oh=smile<.81, sleepy=smile<.97&&!oh;
+ const joy=Math.round(Math.max(0,smile-1)*28);
+ const key=[shut,joy,oh,sleepy,happy].join();
+ for(const m of rig.eyes)m.visible=!shut;
+ rig.mouth.visible=!oh&&!happy;
+ if(lastFace===key)return;
+ lastFace=key;
+ // Canvas coordinates in the rest projection, mm, +Y up, projected onto Face.
+ ink.setTransform(1,0,0,1,0,0);ink.clearRect(0,0,384,224);
+ ink.setTransform(3,0,0,-3,192,3*210);
+ ink.lineCap='round';ink.lineWidth=2.05;ink.strokeStyle='#41222a';
+ for(const [x,y] of [[-26.4,185.9],[26.4,185.9]]){
+   const dir=x<0?-1:1;
+   if(happy||sleepy||oh){
+     ink.save();ink.translate(x+dir*9,y-14);ink.scale(1,.59);
+     let g=ink.createRadialGradient(0,0,0,0,0,14);
+     g.addColorStop(0,'rgba(255,137,121,'+(sleepy?.24:.18+joy*.032)+')');
+     g.addColorStop(1,'rgba(255,110,89,0)');ink.fillStyle=g;ink.fillRect(-15,-15,30,30);ink.restore()
+   }
+   if(shut){
+     ink.beginPath();ink.moveTo(x-7,y);ink.quadraticCurveTo(x,y+(happy?7:-5.2),x+7,y);ink.stroke();
+   }
+ }
+ ink.fillStyle='#401f26';ink.save();ink.translate(0,165.6);
+ if(oh){ink.beginPath();ink.ellipse(0,0,3.7,4.6,0,0,Math.PI*2);ink.fill()}
+ if(happy){
+   const w=8+joy*.23;
+   ink.beginPath();ink.moveTo(-w,2.6);ink.quadraticCurveTo(0,.6,w,2.6);
+   ink.bezierCurveTo(w*.68,-8-joy*.4,-w*.68,-8-joy*.4,-w,2.6);ink.fill();
+   ink.clip();ink.fillStyle='#e59181';ink.beginPath();ink.ellipse(0,-8.2,6,4.6,0,0,Math.PI*2);ink.fill()
+ }
+ ink.restore();faceMap.needsUpdate=true
+}
+function initRig(doc,array){
+ const skin=doc.skins[0],ibm=array(skin.inverseBindMatrices).array;
+ const nodes=skin.joints.map(i=>doc.nodes[i]),bones=nodes.map(n=>{
+   const b=new T.Bone();b.name=n.name;b.position.fromArray(n.translation);return b
+ });
+ const inv=bones.map((b,i)=>new T.Matrix4().fromArray(ibm,i*16));
+ matrices.value=bones.map(()=>new T.Matrix4());
+ nodes.forEach((n,i)=>{for(const child of n.children||[])bones[i].add(bones[skin.joints.indexOf(child)])});
+ const byName=Object.fromEntries(bones.map(b=>[b.name,b]));
+ const clips=doc.animations.map(c=>{
+   let duration=0;
+   const tracks=c.channels.map(({sampler,target})=>{
+     const input=c.samplers[sampler],times=array(input.input).array,values=array(input.output).array;
+     const rotation=target.path==='rotation';
+     const curve=new (rotation?T.QuaternionLinearInterpolant:T.LinearInterpolant)(times,values,rotation?4:3);
+     const bone=bones[skin.joints.indexOf(target.node)];
+     duration=Math.max(duration,times[times.length-1]);
+     return {curve,dest:bone[rotation?'quaternion':target.path==='translation'?'position':'scale']}
+   });
+   return {name:c.name,duration,tracks}
+ });
+ rig={bones,nodes,byName,inv,eyes:[],mouth:null,clips:Object.fromEntries(clips.map(c=>[c.name,c]))}
+}
+function lambMaterial(name){
+ const wool=name==='Mantle'||name==='Forelock';
+ const mode=wool?'WOOL':name.startsWith('Iris.')?'AMBER':name.startsWith('Diamond')?'GOLD':name.startsWith('Horn.')?'HORN':name==='Face'?'MASK':/^(Tail$|(Arm|Thumb|Foot|Ear)\.)/.test(name)?'SUEDE':'LINE';
+ return new T.ShaderMaterial({
+  uniforms:{tint,spill,joints:matrices,expressionMap:{value:faceMap}},defines:{[mode]:1,...(name==='Diamond.001'?{PIN:1}:{})},
+  vertexShader:`
+  uniform mat4 joints[18];
+  attribute vec4 joints_0,weights_0;
+  attribute vec4 studio;
+  attribute vec3 color;
+  varying vec3 N, P, C, deformed;
+  varying float access, loft;
+  void main(){
+    mat4 skin=joints[int(joints_0.x)]*weights_0.x+joints[int(joints_0.y)]*weights_0.y
+             +joints[int(joints_0.z)]*weights_0.z+joints[int(joints_0.w)]*weights_0.w;
+    N=mat3(skin)*(normal/max(vec3(.00001),vec3(dot(skin[0].xyz,skin[0].xyz),dot(skin[1].xyz,skin[1].xyz),dot(skin[2].xyz,skin[2].xyz))));
+    P=position;deformed=(skin*vec4(position,1.)).xyz;loft=studio.a;
+    vec3 E=5.*studio.rgb*studio.rgb;
+    #if defined(WOOL)
+      // One short-range soft contact per flank, evaluated in the moving paw frame.
+      float side=position.x<0.?-1.:1.;
+      mat4 paw=joints[side<0.?5:6];
+      vec3 centre=(paw*vec4(.0993*side,.111,.0775,1.)).xyz;
+      vec3 d=transpose(mat3(paw))*(deformed-centre)/vec3(.019,.025,.019);
+      E*=1.-.77*(1.-smoothstep(.4,3.9,dot(d,d)));
+    #endif
+    vec3 energy=E/(1.+.42*E);
+    float visibility=smoothstep(.0,1.4,E.g);access=visibility;
+    #if defined(WOOL)
+      vec3 illumination=vec3(.042,.035,.029)+.62*energy;
+      vec3 base=mix(vec3(1.,.90,.81),color,.58);
+      C=base*(.072+1.07*(1.-exp(-1.57*illumination)))*(.79+.21*visibility);
+    #elif defined(MASK)
+      C=mix(color,vec3(.08,.042,.038),.70)*(vec3(.378,.342,.33)+vec3(2.00,2.02,1.98)*energy);
+    #elif defined(SUEDE)
+      C=color*(vec3(.14,.105,.113)+1.16*energy);
+    #elif defined(HORN)
+      C=mix(color,vec3(.92,.51,.241),.47)*(vec3(.39,.32,.37)+.72*energy);
+    #elif defined(LINE)
+      C=color*(.72+.38*energy);
+    #else
+      C=color;
+    #endif
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(deformed,1.);
+  }`,
+  fragmentShader:`
+  varying vec3 N,P,C,deformed;
+  uniform mat4 modelMatrix;
+  uniform vec3 tint,spill;
+  uniform sampler2D expressionMap;
+  varying float access, loft;
+
+  float panel(vec3 h,vec3 l,float s){return pow(max(0.,dot(h,l)),s);}
+  void main(){
+    vec3 n=normalize(mat3(modelMatrix)*N);
+    vec3 V=normalize(cameraPosition-(modelMatrix*vec4(deformed,1.)).xyz);
+    vec3 R=reflect(-V,n);
+    float edge=1.-clamp(dot(n,V),0.,1.);
+    float fresnel=edge*edge;
+    vec3 key=normalize(vec3(-.42,.61,.67));
+    vec3 fill=normalize(vec3(.89,.32,.23));
+    vec3 light=C;
+    #if defined(WOOL)
+      // Velvet sheen seen through the actual strand layer.
+      float front=dot(n,vec3(-.4,.69,.59));
+      light*=.96+.092*front;
+      light*=.915+.085*access;
+      light+=vec3(.039,.025,.016)*smoothstep(.47,.79,n.y);
+      float softbox=smoothstep(-.012,.116,-deformed.x+.024*n.y);
+      float grazing=smoothstep(.48,.98,dot(n,vec3(-.82,.24,.52)));
+      light*=vec3(1.013,.984,.973)+vec3(.105,.068,.047)*softbox;
+      light+=vec3(.169,.109,.061)*grazing*softbox*(.22+.78*access);
+      light+=vec3(.58,.337,.191)*fresnel*softbox*(.27+.73*access);
+      light+=vec3(.15,.14,.16)*fresnel*access;
+      // Keep backlit clumps separated even against the large softbox.
+      light*=1.-.12*smoothstep(.01,.125,-P.z)*smoothstep(.09,.23,P.y);
+      float wrap=smoothstep(.04,.27,deformed.y-.48*deformed.x);
+      light*=mix(vec3(.801,.719,.704),vec3(1.075,1.039,1.025),wrap);
+      light+=vec3(.112,.068,.041)*softbox*(.42+.58*access);
+      vec3 bounce=normalize(vec3(-.88,.15,.45));
+      light+=vec3(.096,.054,.023)*softbox*max(0.,dot(n,bounce))*(.23+.77*access);
+      light*=mix(vec3(1.),vec3(.81,.84,.948),smoothstep(.05,.146,deformed.x));
+      light+=vec3(1.,.87,.74)*fresnel*(.016+.098*access);
+      // Keep the individual locks visible on the lit shoulder at grazing angles.
+      vec3 bright=max(light-.72,vec3(0.));
+      light=light-bright+bright/(1.+2.15*bright);
+      // Warm, wide valleys, with finer highlights at the tuft crests.
+      light*=mix(vec3(.763,.723,.684),vec3(1.),loft);
+      light+=vec3(.058,.046,.039)*fresnel*loft*(.34+.66*access);
+    #elif defined(AMBER)
+
+      float honey=smoothstep(.18,.66,C.g);
+      light=mix(vec3(.445,.128,.009),vec3(1.,.483,.038),honey);
+      light*=1.-.82*edge;
+      light+=vec3(.42,.253,.09)*panel(R,normalize(vec3(-.26,-.85,.49)),4.);
+      vec3 window=normalize(vec3(-.13,.632,.764));
+      float gleam=dot(R,window)-.61*pow(abs(R.y-window.y),2.);
+      light+=vec3(.52,.325,.14)*panel(R,window,5.);
+      light=mix(light,vec3(1.,.988,.89),smoothstep(.795,.953,gleam));
+      light+=vec3(.16,.105,.046)*smoothstep(.941,.998,dot(R,fill));
+      light+=vec3(.104,.064,.014)*fresnel;
+    #elif defined(SUEDE) || defined(MASK)
+      light+=vec3(.052,.043,.04)*fresnel*(.22+.78*access)+vec3(.011,.009,.006)*panel(R,key,3.);
+      light+=vec3(.009,.011,.015)*panel(R,fill,6.);
+      #ifdef SUEDE
+        float raking=pow(max(0.,dot(n,normalize(vec3(-.2,1.,-.41)))),4.);
+        light*=.63+.344*smoothstep(-.63,.46,n.y);
+        light+=vec3(.454,.387,.341)*raking*(.22+access*.58);
+        light+=vec3(.025,.02,.024)*max(0.,n.x)*access;
+        light+=vec3(.123,.074,.048)*smoothstep(.04,.135,-deformed.x)*(.19+.81*max(0.,n.y));
+        light+=vec3(.88,.47,.278)*fresnel*smoothstep(.15,.95,-n.x)*access;
+      #endif
+    #elif defined(GOLD)
+      // Split softbox reflection on the four polished facets.
+      vec3 B=normalize(R+.36*n);
+      float glint=panel(B,key,5.);
+      float strip=1.-smoothstep(.025,.19,abs(B.y+.29*B.x-.59));
+      float band=1.-smoothstep(.015,.105,abs(B.x+.31*B.y+.75));
+      vec3 pos=P/vec3(.1273,.134,.12462)-vec3(0.,1.055,0.);
+      vec2 local=pos.xy;
+      local.y=.94539*local.y-.32593*pos.z;
+      #ifdef PIN
+        vec2 facet=(local+vec2(0.,.716))/vec2(.0616,.058);
+      #else
+        vec2 facet=(local+vec2(0.,.507))/vec2(.13275,.125);
+      #endif
+      float ridge=1.-smoothstep(.0,.115,min(abs(facet.x),abs(facet.y)));
+      float bevel=1.-smoothstep(.0,.115,abs(abs(facet.x)+abs(facet.y)-.88));
+      float sheen=1.-smoothstep(.0,.49,abs(facet.x+.3*facet.y+.276+.19*V.x));
+      light=C*(.204+.46*max(0.,B.y)+.71*glint+.35*panel(B,fill,5.)
+             +.23*sheen+.15*max(0.,-B.x)+.13*facet.y);
+      light+=vec3(.38,.228,.104)*(.43*ridge+.32*bevel+.21*sheen);
+      light+=vec3(1.,.72,.39)*(.77*strip+.56*band+.41*glint);
+    #elif defined(HORN)
+      light*=vec3(.97,.826,.73);
+      light+=vec3(.68,.60,.51)*panel(R,key,33.)+vec3(.26,.22,.175)*fresnel+vec3(.33,.22,.17)*panel(R,fill,16.);
+    #endif
+    #ifdef MASK
+      vec2 uv=(P.xy*1000.-vec2(-64.,135.3333))/vec2(128.,74.6667);
+      vec4 paint=texture2D(expressionMap,uv);
+      light=mix(light,paint.rgb,paint.a*smoothstep(.055,.074,P.z));
+    #endif
+    // Local window, equipment and reflected blue light add to the baked occlusion.
+    #if defined(AMBER) || defined(GOLD)
+      light*=vec3(.82,.81,.79);
+    #else
+      light*=tint*(.65+.35*max(0.,n.y)) + spill*max(0.,dot(n,normalize(vec3(-.8,.48,-.35))));
+      light+=vec3(.10,.19,.34)*fresnel*max(0.,n.y+.21);
+    #endif
+    gl_FragColor=vec4(light,1.);
+    #include <colorspace_fragment>
+  }`
+ });
+}
+function fiber(s,g,curl){
+ const {position:p,normal:n,studio:light}=g.attributes,idx=g.index.array;
+ const groups=curl?(mobile?110:370):(mobile?1750:6500),siblings=3,steps=mobile?2:3;
+ const count=groups*siblings, stride=steps+1;
+ const pos=new Float32Array(count*stride*3),info=new Uint8Array(count*stride*4);
+ const follow=new Uint8Array(count*stride*3);
+ const lines=new Uint32Array(count*steps*2),areas=new Float64Array(idx.length/3);
+ const a=new T.Vector3,b=a.clone(),v=a.clone(),normal=a.clone(),axis=a.clone(),side=a.clone(),pt=a.clone();
+ let seed=6853;const rand=()=> (seed=seed*16807%2147483647)/2147483647;
+ let total=0,written=0;
+ for(let j=0;j<areas.length;j++){
+   v.fromBufferAttribute(p,idx[j*3]);
+   a.fromBufferAttribute(p,idx[j*3+1]).sub(v);
+   b.fromBufferAttribute(p,idx[j*3+2]).sub(v);
+   areas[j]=(total+=a.cross(b).length());
+ }
+ for(let i=0;i<groups;i++){
+   const r=total*rand();let lo=0,hi=areas.length-1;
+   while(lo<hi){let mid=(lo+hi)>>1;if(areas[mid]<r)lo=mid+1;else hi=mid}
+   let u=Math.sqrt(rand()),w=u*rand(),l=0,crest=0,followWeight=0,flank=0,back=0;
+   v.set(0,0,0);normal.set(0,0,0);
+   for(let j=0;j<3;j++){
+     const k=idx[lo*3+j],f=j===0?1-u:j===1?u-w:w;
+     const weights=g.attributes.weights_0;
+     followWeight+=weights.getY(k)*f;
+     flank+=weights.getZ(k)*f*(p.getX(k)<0?-1:1);
+     back+=weights.getW(k)*f;v.addScaledVector(a.fromBufferAttribute(p,k),f);
+     normal.addScaledVector(a.fromBufferAttribute(n,k),f);crest+=f*light.getW(k);l+=f*light.getY(k)*(.91+.09*light.getW(k))
+   }
+   normal.normalize();
+   if(l<.065||v.y<.009)continue;
+   // A continuous comb field follows the whorl and drapes down the flanks.
+   const x=v.x*73,y=(v.y-.141)*73,z=v.z*73;
+   if(curl)axis.set(v.y-.237,-v.x-.002,-.3*v.x);
+   else axis.set(.61*Math.sin(y+z*.6)+.17*Math.sin(2*x),-.74+.49*Math.cos(z-x*.6),.55*Math.cos(x+.83*y));
+   if(!curl){
+     // Curl around the raised centre of each lock, following its surface normal.
+     b.set(v.x/.95,v.y-.141,v.z/.93).normalize();
+     // Follow each crest; long fibers comb across the valley into its neighbour.
+     const swirl=3.1+1.18*Math.sin(.62*y+.47*z+.36*x);
+     axis.addScaledVector(a.crossVectors(b,normal),swirl);
+     axis.addScaledVector(b,-.72*(1.-crest));
+   }
+   axis.addScaledVector(normal,-axis.dot(normal));
+   a.set(rand()-.5,rand()-.5,rand()-.5).cross(normal);
+   axis.addScaledVector(a,curl?.029:.37).normalize();side.crossVectors(normal,axis);
+   const clump=.5+.5*Math.sin(x+Math.cos(z))*Math.cos(y-x*.42)*Math.sin(z-.63*y);
+   // Shorten fibers in the face opening, where a long coat would hide the smile.
+   const fy=v.y-.141;
+   const fx=v.x/.95, up=.945*fy-.326*v.z/.93;
+   const face=v.z>.04278?1-T.MathUtils.smoothstep(Math.hypot(fx/.086,(up-.003)/.06),.81,1.36):0;
+   const unit=(curl?.43:1-.614*face)*(.78+.22*T.MathUtils.smoothstep(v.y,.015,.125))*(.732+.49*clump)*(.74+.26*T.MathUtils.smoothstep(l,.065,.39));
+   const twist=(.0042*Math.sin(.9*x-.72*y+.51*z)+(rand()-.5)*.0048)*unit;
+   for(let k=0;k<siblings;k++){
+     const start=unit*(rand()-.5)*.0037,spread=unit*(rand()-.5)*.0048;
+     const down=k<2;
+     const height=unit*(down?.68:1.06)*(.0032+.0041*rand()+(rand()<.023?.0025:0));
+     const len=unit*(.0054+.0072*rand())*(1.24-.24*crest),bend=twist+(rand()-.5)*.0026;
+     const angle=1.44+rand()*1.26,lum=Math.min(1,l*(.89+.2*rand()));
+     for(let j=0;j<=steps;j++){
+       const t=j/steps,ix=written*stride+j;
+       pt.copy(v).addScaledVector(normal,height*Math.sin(angle*t)-.00032)
+         .addScaledVector(axis,start+len*t*(.34+.66*t))
+         .addScaledVector(side,spread*(1.-.5*t)+bend*Math.sin(t*2.61));
+       pt.toArray(pos,ix*3);follow[3*ix]=Math.round(255*followWeight);
+       follow[3*ix+1]=128+Math.round(127*flank);follow[3*ix+2]=Math.round(255*back);
+       info[4*ix]=Math.round(127*normal.x+128);info[4*ix+1]=Math.round(127*normal.y+128);
+       info[4*ix+2]=Math.round(127*normal.z+128);info[4*ix+3]=Math.round(255*lum);
+       if(j){const off=2*(written*steps+j-1);lines[off]=ix-1;lines[off+1]=ix}
+     }
+     written++
+   }
+ }
+ const geo=new T.BufferGeometry();
+ geo.setIndex(new T.BufferAttribute(lines.subarray(0,written*steps*2),1));
+ geo.userData.stride=2*steps*siblings;
+ geo.setAttribute('position',new T.BufferAttribute(pos.subarray(0,written*stride*3),3));
+ geo.setAttribute('follow',new T.BufferAttribute(follow.subarray(0,written*stride*3),3,true));
+ geo.setAttribute('root',new T.BufferAttribute(info.subarray(0,written*stride*4),4,true));
+ const tuft=new T.LineSegments(geo,new T.ShaderMaterial({
+   transparent:true,depthWrite:false,uniforms:{joints:matrices,tint},defines:{STEPS:steps,FIRST:curl?2:1,SECOND:curl?11:2},
+   vertexShader:`
+    uniform vec3 tint;uniform mat4 joints[18];attribute vec3 follow;attribute vec4 root; varying vec4 strand;
+    void main(){
+      float side=(255.*follow.y-128.)/127.;
+      mat4 skin=joints[FIRST]*(1.-follow.x-abs(side)-follow.z)+joints[SECOND]*follow.x
+               +joints[side<0.?15:16]*abs(side)+joints[17]*follow.z;
+      vec3 n=normalize(mat3(skin)*(root.xyz*255.-128.));
+      vec4 eye=modelViewMatrix*skin*vec4(position,1.);
+      vec3 view=normalize(-eye.xyz);
+      float d=dot(normalize(normalMatrix*n),view);
+      float rim=1.-clamp(abs(d),0.,1.);
+      float t=float(gl_VertexID%(STEPS+1))/float(STEPS);
+      float E=5.*root.w*root.w;
+      float lit=1.-exp(-1.07*E/(1.+.42*E));
+      float left=smoothstep(-.03,.14,-position.x);
+      vec3 hue=mix(vec3(.874,.738,.69),vec3(1.28,.99,.775),left);
+      hue*=.73+.27*smoothstep(.016,.135,position.y);
+      vec3 c=hue*(.094+1.012*lit)*(.78+.49*t);
+      c+=vec3(.238,.161,.095)*rim*rim*(.21+lit)*(.5+left);
+      float alpha=(.14+.271*rim*rim)*(.94-.72*t*t)*smoothstep(-.42,-.03,d);
+      strand=vec4(c*tint,alpha);
+      gl_Position=projectionMatrix*eye;
+    }`,
+   fragmentShader:`
+    varying vec4 strand;
+    void main(){
+      gl_FragColor=strand;
+      #include <colorspace_fragment>
+    }`
+ }));
+ tuft.frustumCulled=false;s.add(tuft);fibers.push(tuft)
+}
+
+// Merge parts using the same shader and visibility so each pass needs only
+// one draw per material family. Joint indices already reference one skeleton.
+function join(parts){
+ if(parts.length===1)return parts[0]
+ const g=new T.BufferGeometry()
+ for(const [id,a] of Object.entries(parts[0].attributes)){
+   const data=new a.array.constructor(parts.reduce((n,p)=>n+p.attributes[id].array.length,0))
+   let i=0
+   for(const p of parts){const v=p.attributes[id].array;data.set(v,i);i+=v.length}
+   g.setAttribute(id,new T.BufferAttribute(data,a.itemSize,a.normalized))
+ }
+ const idx=new Uint16Array(parts.reduce((n,p)=>n+p.index.count,0))
+ let start=0,k=0
+ for(const p of parts){for(const i of p.index.array)idx[k++]=i+start;start+=p.attributes.position.count}
+ if(start>65535)throw Error('小羊网格超出索引范围')
+ g.setIndex(new T.BufferAttribute(idx,1))
+ return g
+}
+function shade(root){
+ const contact={value:[new T.Vector2(),new T.Vector2()]},weight={value:new T.Vector2()}
+ const shadow=new T.Mesh(new T.PlaneGeometry(.68,.68),new T.ShaderMaterial({
+  uniforms:{contact,weight},transparent:true,depthWrite:false,
+  vertexShader:`varying vec2 p;
+    void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`varying vec2 p;uniform vec2 contact[2],weight;
+    void main(){
+      vec2 a=p-contact[0],b=p-contact[1];
+      float feet=max(weight.x*exp(-dot(a,a)*690.),weight.y*exp(-dot(b,b)*690.));
+      float body=exp(-dot(p,p)*63.);
+      gl_FragColor=vec4(.001,.002,.007,.88*(body*.74+feet*(1.-body*.74)));
+    }`
+ }))
+ shadow.rotation.x=-Math.PI/2;shadow.position.y=.005;shadow.renderOrder=1
+ root.add(shadow)
+ return ()=>{
+   for(let i=0;i<2;i++){
+     const e=(i?rig.byName.Foot_R:rig.byName.Foot_L).matrixWorld.elements
+     contact.value[i].set(e[12],-e[14])
+     weight.value.setComponent(i,Math.exp(-86*Math.max(0,e[13]-.013)))
+   }
+ }
+}
+
+export async function loadLamb(scene){
+ const response=await fetch(mobile?'./lamb-mobile.glb':'./companion.glb')
+ if(!response.ok)throw Error('小羊模型载入失败')
+ const bytes=new Uint8Array(await response.arrayBuffer())
+ const len=new DataView(bytes.buffer).getUint32(12,true),doc=JSON.parse(new TextDecoder().decode(bytes.subarray(20,20+len)))
+ function array(i){
+    let a=doc.accessors[i],b=doc.bufferViews[a.bufferView],Type=a.componentType===5125?Uint32Array:a.componentType===5121?Uint8Array:Float32Array;
+    return new T.BufferAttribute(new Type(bytes.buffer,28+len+b.byteOffset,b.byteLength/Type.BYTES_PER_ELEMENT),{VEC3:3,VEC4:4,MAT4:16,SCALAR:1}[a.type],!!a.normalized)
+ }
+
+ return ()=>attachLamb(scene,doc,array)
+}
+function attachLamb(scene,doc,array){
+ initRig(doc,array)
+ const root=new T.Group(), batches=new Map()
+ root.name='MieMie Companion'
+ root.scale.setScalar(scale)
+ for(const {name,primitives} of doc.meshes){
+   if(name.startsWith('Catchlight.'))continue
+   const p=primitives[0],g=new T.BufferGeometry()
+   for(const [id,index] of Object.entries(p.attributes))g.setAttribute(id==='COLOR_0'?'color':id==='_STUDIO'?'studio':id.toLowerCase(),array(index))
+   g.setIndex(array(p.indices))
+   if(name==='Mantle'||name==='Forelock')fiber(root,g,name==='Forelock')
+   const family=/^(Arm|Thumb|Foot|Tail|Ear)/.test(name)?'Arm.L':name==='Forelock'?'Mantle':name.replace(/\.R$/,'.L')
+   if(!batches.has(family))batches.set(family,[])
+   batches.get(family).push(g)
+ }
+ for(const [name,parts] of batches){
+   const g=join(parts)
+   const obj=new T.Mesh(g,lambMaterial(name))
+   obj.frustumCulled=false;root.add(obj)
+   if(/^(Iris|Lash)/.test(name))rig.eyes.push(obj)
+   if(name==='Smile')rig.mouth=obj
+ }
+ const shadow=shade(root)
+ const lamps=scene.children.filter(x=>x.isPointLight)
+ const {bones,nodes,byName,inv,clips}=rig
+ const prev=bones.map(()=>({p:new T.Vector3(),q:new T.Quaternion(),s:new T.Vector3()}))
+ let last='',age=0,skipped=0
+ const ahead=new T.Vector3()
+ scene.add(root)
+ function draw(actor,camera,dt,studio=false){
+   root.position.set(actor.x,.001,actor.z)
+   root.rotation.y=actor.yaw
+   const distance=root.position.distanceTo(camera.position)
+   const inView=ahead.set(actor.x,.2,actor.z).project(camera)
+   // Keep the floor reflection of a just-offscreen character. Skip work
+   // behind the viewer or inside the near plane of a low ride camera.
+   root.visible=inView.z<=1.01&&inView.z>=-1&&Math.abs(inView.x)<1.6+1/distance&&distance>.31
+   if(!root.visible){last='';return}
+   const detail=T.MathUtils.smoothstep(camera.zoom/distance,.14,mobile?.58:.41)
+   for(const tuft of fibers){
+      const g=tuft.geometry,k=g.userData.stride
+      g.setDrawRange(0,k*Math.floor(detail*g.index.count/k))
+      tuft.visible=g.drawRange.count>0
+   }
+   const name=actor.action
+   skipped+=dt
+   if(name===last&&mobile&&distance>3&&skipped<.039&&dt>0)return
+   age+=skipped;skipped=0
+   if(name!==last){
+     bones.forEach((b,i)=>{prev[i].p.copy(b.position);prev[i].q.copy(b.quaternion);prev[i].s.copy(b.scale)})
+     age=last?0:1;last=name
+   }
+   const clip=clips[name]
+   bones.forEach((b,i)=>{b.position.fromArray(nodes[i].translation);b.quaternion.identity();b.scale.setScalar(1)})
+   for(const {curve,dest} of clip.tracks)dest.fromArray(curve.evaluate(actor.time%clip.duration))
+   if(name==='Walk'||name==='Trot'){
+     for(const b of [byName.Foot_L,byName.Foot_R])b.position.z=.018+(b.position.z-.018)*actor.stride
+   }
+   const blend=1-T.MathUtils.smoothstep(age,0,.24)
+   if(blend>0)bones.forEach((b,i)=>{b.position.lerp(prev[i].p,blend);b.quaternion.slerp(prev[i].q,blend);b.scale.lerp(prev[i].s,blend)})
+   if(actor.pivot>0){
+     const lift=.01*actor.pivot*Math.sin(actor.step)
+     byName.Foot_L.position.y+=Math.max(0,lift)
+     byName.Foot_R.position.y+=Math.max(0,-lift)
+   }
+   byName.Head.rotateX(actor.pitch)
+   byName.Head.rotateY(actor.look)
+   bones[0].updateMatrixWorld(true)
+   bones.forEach((b,i)=>matrices.value[i].multiplyMatrices(b.matrixWorld,inv[i]))
+   expression(byName);shadow()
+   if(studio){
+     tint.value.set(.92,.94,1.02)
+     spill.value.set(.10,.21,.39)
+     return
+   }
+   // Cool ambient, the cell's blue uplight and inverse-distance spill from
+   // the actual moving fixtures. No new point lights or shadow maps.
+   const r=Math.hypot(actor.x,actor.z)
+   tint.value.set(.36,.41,.53)
+   spill.value.set(.14,.21,.34)
+   for(const light of lamps){
+     const d=light.position.distanceTo(root.position)
+     if(d>=light.distance)continue
+     const k=.64*light.intensity*(1-d/light.distance)/(1+d*d)
+     const {r,g,b}=light.color
+     tint.value.x+=r*k; tint.value.y+=g*k;tint.value.z+=b*k
+   }
+   const blue=.14*Math.max(0,2.48-r)
+   tint.value.y+=blue*.4;tint.value.z+=blue
+ }
+ return {draw,root,duration:name=>clips[name].duration,resetPose(){last='';skipped=0}}
+}

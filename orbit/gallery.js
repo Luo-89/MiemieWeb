@@ -11,6 +11,7 @@ import {displays,photos,metrics} from './displays.js'
 import {navigator3d} from './walk.js'
 import {flight} from './aisle.js'
 import {musicPlayer} from './music.js'
+import {partnerPreview} from './partner.js'
 import {shots,starts,chapter,duration,entrance,viewAt} from './showcase.js'
 
 const $=s=>document.querySelector(s)
@@ -94,7 +95,10 @@ export async function start(report){
   let releaseLighting=lightStation(renderer,scene,devices[0],devices[4])
   report(7,'绘制首帧画面')
   await painted()
-  let current=-1,yaw=0,turn=0,pitch=0,photo=0,metric=0,city=0,dolly=1
+  const orrery=10
+  let current=location.hash==='#future'?orrery:-1,yaw=0,turn=0,pitch=0,photo=0,metric=0,city=0,dolly=1
+  // No cabin companion in this build. The preview loads its own model on demand.
+  const partner=partnerPreview(null,subjects[orrery][0].getObjectByName('companion-planet'),expose,motionPreference,cancelTouch)
   let ride=0,paused=false,optIn=false,cut=null
   const cruiseButton=$('#cruise'),walkHint=$('#walking span')
   const idleIcon=cruiseButton.querySelector('path').getAttribute('d'),idleHint=walkHint.textContent
@@ -142,6 +146,7 @@ export async function start(report){
     $('#caption p').textContent=ride===1?'慢慢走，沿途都是你的故事。':item.description
   }
   function homeState(){
+    $('#planet').hidden=true
     const closeUp=current>=0||!!ride
     caption(ride===2?2:ride?rover:current)
     $('#tour span').textContent=showing?'结束导览':'自动导览'
@@ -406,6 +411,7 @@ export async function start(report){
     full.setAttribute('aria-label',full.title)
   }
   addEventListener('keydown',e=>{
+    if(partner.opened){partner.key(e);return}
     if(['INPUT','SELECT'].includes(e.target.tagName)&&e.key!=='Escape')return
     if(e.key==='Escape'){
       if(walking&&walker.cruising)walker.stopCruise(true)
@@ -633,7 +639,7 @@ export async function start(report){
   function render(ms){
     requestAnimationFrame(render)
     if(lost||document.hidden||!innerWidth||!innerHeight){last=undefined;return}
-    const moving=ride&&!paused||showing&&!frozen||cut||progress<1||origin||pinch||
+    const moving=partner.opened||ride&&!paused||showing&&!frozen||cut||progress<1||origin||pinch||
       walking&&(walker.moving||walker.navigating)||Math.abs(dolly-desiredDolly)>.001
     const delta=last===undefined?0:Math.max(0,ms-last)
     if(last!==undefined&&!pendingSize){
@@ -641,8 +647,13 @@ export async function start(report){
       if(touchGeometry&&delta<15)return
     }
     const dt=delta/1000
-    if(!pendingSize)adapt(dt,moving)
+    if(!pendingSize&&!partner.opened)adapt(dt,moving)
     if(pendingSize)resize()
+    if(partner.opened){
+      last=ms
+      partner.draw(dt)
+      return
+    }
     // Don't fast-forward the camera or machinery after a long render stall.
     transition(dt)
     const still=reduced&&!showing&&!(ride&&optIn)&&!(walking&&walker.cruising)
@@ -680,6 +691,7 @@ export async function start(report){
     camera.setViewOffset(innerWidth,innerHeight,0,innerHeight*offset,innerWidth,innerHeight)
     camera.lookAt(aim)
     camera.updateMatrixWorld()
+    if(current===orrery)partner.locate(camera,progress===1&&!cut)
     expose(scene,camera)
   }
   function rideShot(dt){
