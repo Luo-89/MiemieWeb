@@ -133,7 +133,7 @@ export function build(scene,clock,profile,bpm,panels,earth,terrain,lighting){
     const dt=Math.min(.18,Math.max(0,time-previous))
     previous=time
     entry.visible=inside||ride!==0&&!boarding
-    if(entry.visible)entry.userData.tickOrrery(time,current===10,dt,instant)
+    entry.userData.tickOrrery(time,current===10,dt,instant)
     schedule.tick(dt)
     const weights=actuators.map((step,i)=>step&&step(i===current?1:0,dt,instant))
     // Hold the rendezvous point while boarding. In the close-up the

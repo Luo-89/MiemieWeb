@@ -6,6 +6,7 @@ export const scale=1.27
 const matrices={value:[]}, tint={value:new T.Vector3()},spill={value:new T.Vector3()}
 const fibers=[], mobile=matchMedia('(pointer:coarse),(max-width:640px)').matches
 let rig
+const eyeShadow={value:1}
 const paper=document.createElement('canvas');paper.width=384;paper.height=224;
 const ink=paper.getContext('2d'),faceMap=new T.CanvasTexture(paper);
 faceMap.colorSpace=T.SRGBColorSpace;faceMap.generateMipmaps=false;faceMap.minFilter=T.LinearFilter;
@@ -76,7 +77,9 @@ function expression(b,clip,time,blend){
  // The eyes and drops keep moving even when the blink and mouth tracks hold.
  const tick=Math.floor(time*24);
  const key=mood?mood+tick+shut+joy:[shut,joy,oh,sleepy,happy].join();
- for(const m of rig.eyes)m.visible=!shut&&mood!=='Dizzy';
+ const open=!shut&&mood!=='Dizzy';
+ for(const m of rig.eyes)m.visible=open;
+ eyeShadow.value=open?T.MathUtils.smoothstep(eyelid,.32,.96):0;
  rig.mouth.visible=!mood&&!oh&&!happy;
  if(lastFace===key)return;
  lastFace=key;
@@ -138,9 +141,12 @@ function lambMaterial(name){
  const wool=name==='Mantle'||name==='Forelock';
  const mode=wool?'WOOL':name.startsWith('Iris.')?'AMBER':name.startsWith('Diamond')?'GOLD':name.startsWith('Horn.')?'HORN':name==='Face'?'MASK':/^(Tail$|(Arm|Thumb|Foot|Ear)\.)/.test(name)?'SUEDE':'LINE';
  return new T.ShaderMaterial({
-  uniforms:{tint,spill,joints:matrices,expressionMap:{value:faceMap}},defines:{[mode]:1,...(name==='Diamond.001'?{PIN:1}:{})},
+  uniforms:{tint,spill,eyeShadow,joints:matrices,expressionMap:{value:faceMap}},defines:{[mode]:1,...(name==='Diamond.001'?{PIN:1}:{})},
   vertexShader:`
   uniform mat4 joints[18];
+  #ifdef MASK
+    uniform float eyeShadow;
+  #endif
   attribute vec4 joints_0,weights_0;
   attribute vec4 studio;
   attribute vec3 color;
@@ -151,7 +157,19 @@ function lambMaterial(name){
              +joints[int(joints_0.z)]*weights_0.z+joints[int(joints_0.w)]*weights_0.w;
     N=mat3(skin)*(normal/max(vec3(.00001),vec3(dot(skin[0].xyz,skin[0].xyz),dot(skin[1].xyz,skin[1].xyz),dot(skin[2].xyz,skin[2].xyz))));
     P=position;deformed=(skin*vec4(position,1.)).xyz;loft=studio.a;
-    vec3 E=5.*studio.rgb*studio.rgb;
+    vec3 baked=studio.rgb;
+    #ifdef MASK
+      // The face was baked with round eyes. Reconstruct the unoccluded
+      // light from the bridge and temples in the rest pose (millimetres).
+      vec2 mm=vec2(abs(P.x),P.y)*1000.;
+      float radius=length((mm-vec2(26.4,185.9))*vec2(1.,.91));
+      float restore=(1.-eyeShadow)*(1.-smoothstep(10.,17.,radius))*step(.074,P.z);
+      vec3 bridge=P.x<0.?vec3(147.,135.,129.):vec3(142.,131.,126.);
+      vec3 temple=P.x<0.?vec3(153.,139.,130.):vec3(131.,123.,122.);
+      vec3 bare=mix(bridge,temple,clamp((mm.x-11.)/31.,0.,1.))/255.;
+      baked=mix(baked,max(baked,bare),restore);
+    #endif
+    vec3 E=5.*baked*baked;
     #if defined(WOOL)
       // One short-range soft contact per flank, evaluated in the moving paw frame.
       float side=position.x<0.?-1.:1.;

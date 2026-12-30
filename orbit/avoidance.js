@@ -82,20 +82,34 @@ const cell=.12,side=16,width=side*2+1,rows=39
 const length=width*rows
 const gapAt=p=>clearance(p.x,p.y,p.z)
 const point=new Vector3()
+// Clip each obstacle to the part of the segment within its height band.
+// Fixed-distance probes can miss the lip of a desk or the island when
+// the aisle planner changes height next to a corner.
 export function clearLine(a,b,margin=0){
-  const n=Math.ceil(a.distanceTo(b)/.035)
-  for(let i=1;i<=n;i++){
-    if(gapAt(point.lerpVectors(a,b,i/n))<margin-1e-6)return false
+  const pad=margin-1e-6
+  if(shell(a.x,a.z)<pad||shell(b.x,b.z)<pad)return false
+  const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z
+  let enter,exit
+  function clip(p,d,lo,hi){
+    if(Math.abs(d)<1e-12)return p>=lo&&p<=hi
+    const u=(lo-p)/d,v=(hi-p)/d
+    enter=Math.max(enter,Math.min(u,v))
+    exit=Math.min(exit,Math.max(u,v))
+    return enter<=exit
   }
-  // Sub-sample spacing alone can miss a grazing contact at the chair.
-  if(margin<.005){
-    const dx=b.x-a.x,dz=b.z-a.z
-    for(const [x,z,r,lo,hi] of circles){
-      const t=((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz)
-      if(!(t>0&&t<1))continue
-      const y=a.y+(b.y-a.y)*t
-      if(y>=lo&&y<=hi&&Math.hypot(a.x+dx*t-x,a.z+dz*t-z)<r+margin-1e-6)return false
-    }
+  for(const box of boxes){
+    enter=0;exit=1
+    if(!clip(a.y,dy,box.lo,box.hi))continue
+    const x=a.x-box.x,z=a.z-box.z,{c,s}=box
+    if(clip(c*x-s*z,c*dx-s*dz,-box.w-pad,box.w+pad)&&
+       clip(s*x+c*z,s*dx+c*dz,-box.d-pad,box.d+pad))return false
+  }
+  const lenSq=dx*dx+dz*dz
+  for(const [x,z,r,lo,hi] of circles){
+    enter=0;exit=1
+    if(!clip(a.y,dy,lo,hi))continue
+    const t=lenSq?Math.max(enter,Math.min(exit,((x-a.x)*dx+(z-a.z)*dz)/lenSq)):enter
+    if((a.x+dx*t-x)**2+(a.z+dz*t-z)**2<(r+pad)**2)return false
   }
   return true
 }

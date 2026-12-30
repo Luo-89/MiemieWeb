@@ -352,40 +352,38 @@ function bayLight(g,w){
     panelGlow(g,w*.354*s,.18,.19,.329,.059,0x4297ff,.67)
   }
 }
-export function transferWall(entry,clock,vent,serviceBay,earth){
+export function transferWall(entry,clock,vent,serviceBay,earth,sides=entry){
   for(const m of [seal,frame,edge,ceramic,cover,enamel,brass])entryFinish(m,clock)
   const led=activity(clock)
   hatch(entry)
   for(const s of [-1,1]){
-    const wall=group(entry,s*2.498,0,0)
-    if(s<0)box(wall,night,2.5,3.05,.14,0,1.502,-.079)
-    else{
-      box(entry,night,.584,3.05,.14,1.54,1.502,-.079)
-    }
-    box(wall,frame,2.48,.139,.082,0,.068,0)
+    // Split at the service jambs, not through the corner lockers.
+    box(entry,night,.584,3.05,.14,s*1.54,1.502,-.079)
+    if(s<0)box(sides,night,1.916,3.05,.14,-2.79,1.502,-.079)
+    box(sides,frame,2.48,.139,.082,s*2.498,.068,0)
     serviceBay(entry,s*1.598)
-    const bay=group(entry,s*2.726,0,0)
+    const bay=group(sides,s*2.726,0,0)
     if(s<0){
       bayLight(bay,1.693)
       archive(group(bay,.406,1.36,0),led,4,vent)
       conduit(group(bay,-.406,1.36,0),led,vent)
-      projectedTree(group(entry,-3.052,0,.746),clock)
-      pool(entry,-3.052,.746,1.28,1.28,0x35dba9,.23)
+      projectedTree(group(sides,-3.052,0,.746),clock)
+      pool(sides,-3.052,.746,1.28,1.28,0x35dba9,.23)
     }else{
-      entry.userData.tickOrrery=windowShelf(lookout(entry,earth,clock,led))
+      entry.userData.tickOrrery=windowShelf(lookout(sides,earth,clock,led))
     }
     // Take the services around the corner into the unoccupied side bays.
-    const side=group(entry,3.737*s,0,s<0?1.927:1.125)
+    const side=group(sides,3.737*s,0,s<0?1.927:1.125)
     side.rotation.y=-s*Math.PI/2
     if(s<0){
       locker(group(side,0,1.385,.002),11,3)
       bayLight(side,.92)
       supplies(group(side,-.769,0,0))
     }else{
-      pool(entry,2.788,.942,1.97,1.9,0x519bee,.18)
+      pool(sides,2.788,.942,1.97,1.9,0x519bee,.18)
       continue
     }
-    const riser=group(entry,s*3.614,0,0)
+    const riser=group(sides,s*3.614,0,0)
     for(let j=0;j<3;j++){
       const x=(j-1)*.059
       mesh(riser,new T.CylinderGeometry(.021,.021,2.528,16),j===1?edge:steel,x,1.381,.072)

@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js'
-import {avoidance,constrain} from './avoidance.js'
+import {avoidance,clearance,clearLine,constrain} from './avoidance.js'
 import {alongWall,approaching,wrap} from './aisle.js'
 import {cruise} from './cruise.js'
 
@@ -11,7 +11,7 @@ export function navigator3d(milk,onCruise){
   const steering=avoidance()
   const pressed=new Set(),pad=document.querySelector('#walkPad')
   const axes=new T.Vector3(),wish=new T.Vector3(),next=new T.Vector3()
-  let target=1,yaw=0,pitch=0,zoom=1,stick=null,entrance=true
+  let target=1,yaw=0,pitch=0,zoom=1,stick=null,direct=false
   let wantedYaw=0,wantedPitch=0
   const before=new T.Vector3(),travel=new T.Vector3(),ahead=new T.Vector3()
   let course=null,stickAngle=null,heading=0,turnRate=0,lookHold=0,stalled=0,pace=1
@@ -40,15 +40,41 @@ export function navigator3d(milk,onCruise){
   function cancelInput(){
     if(cruising)return
     pilot=null
-    releaseCourse();lookHold=0
+    releaseCourse();lookHold=0;direct=false
     pressed.clear();axes.setScalar(0);velocity.setScalar(0)
     wantedYaw=yaw;wantedPitch=pitch
     stick=null;pad.firstElementChild.style.translate='0 0'
+  }
+  // Backing up and strafing are translations in the camera's horizontal
+  // frame. Only shorten the requested segment, never redirect it onto a
+  // different aisle or change the eye height to get around a blocker.
+  function translate(step,speed,lift){
+    if(lift)steering.move(pos,next.set(0,lift,0),step)
+    if(speed<.012)return
+    const c=cos(yaw),s=sin(yaw)
+    const dx=(c*velocity.x-s*velocity.z)/speed
+    const dz=(s*velocity.x+c*velocity.z)/speed
+    let distance=.84*speed*step
+    const margin=clamp(clearance(pos.x,pos.y,pos.z),0,.012)
+    // Test the whole braking distance and refine only near a contact.
+    const free=d=>clearLine(pos,next.set(pos.x+d*dx,pos.y,pos.z+d*dz),margin)
+    let lo=0,hi=.135
+    if(!free(hi)){
+      for(let i=0;i<11;i++){
+        const m=(lo+hi)*.5
+        if(free(m))lo=m
+        else hi=m
+      }
+      distance=Math.min(distance,lo*(1-Math.exp(-step*12)))
+    }
+    pos.x+=distance*dx
+    pos.z+=distance*dz
   }
   function advance(step,assist){
     const speed=Math.hypot(velocity.x,velocity.z)
     const distance=step*.84*speed*pace
     const lift=velocity.y*.61*step
+    if(direct)return translate(step,speed,lift)
     if(speed<.012){
       if(stickAngle!==null)releaseCourse()
       if(lift)steering.move(pos,next.set(0,lift,0),step)
@@ -84,10 +110,10 @@ export function navigator3d(milk,onCruise){
     const limit=.64/Math.max(1,zoom)
     const rate=clamp(error*3.7,-limit,limit)
     turnRate+=clamp(rate-turnRate,-step*1.45,step*1.45)
-    if(!lookHold&&assist){
+    if(follow){
       yaw+=turnRate*step
       wantedYaw=yaw
-    }
+    }else turnRate=0
     const targetPace=(course?.78:1)*(1-.57*Math.min(1,Math.abs(error)))
     pace+=(targetPace-pace)*(1-Math.exp(-step*4))
   }
@@ -95,12 +121,15 @@ export function navigator3d(milk,onCruise){
   function moveStick(e){
     if(e.pointerId!==stick)return
     axes.set((e.clientX-centerX)/32,0,(e.clientY-centerY)/32).clampLength(0,1)
+    // A small lateral thumb offset should still back straight up.
+    if(Math.abs(axes.x)<.095*Math.abs(axes.z))axes.x=0
+    else if(Math.abs(axes.z)<.095*Math.abs(axes.x))axes.z=0
     // Ignore resting-thumb drift, with continuous speed outside the centre.
     axes.setLength(Math.max(0,(axes.length()-.12)/.88))
     pad.firstElementChild.style.translate=axes.x*30+'px '+axes.z*30+'px'
   }
   pad.onpointerdown=e=>{
-    if(stick!==null)return
+    if(stick!==null||e.button!==0)return
     stopCruise()
     const b=pad.getBoundingClientRect()
     centerX=b.left+b.width/2
@@ -123,11 +152,11 @@ export function navigator3d(milk,onCruise){
   window.addEventListener('keyup',e=>pressed.delete(e.code))
   return {
     reset(){
-      clear();pos.set(0,1.43,2.70);yaw=wantedYaw=0;pitch=wantedPitch=-.09;zoom=target=1;entrance=true
+      // Leave room for an immediate reverse step before the hatch.
+      clear();pos.set(0,1.43,2.30);yaw=wantedYaw=0;pitch=wantedPitch=-.09;zoom=target=1
     },
     adopt(camera){
       clear()
-      entrance=false
       constrain(pos.copy(camera.position))
       const dir=camera.getWorldDirection(new T.Vector3())
       yaw=wantedYaw=Math.atan2(dir.x,-dir.z)
@@ -159,12 +188,7 @@ export function navigator3d(milk,onCruise){
       pitch+=(wantedPitch-pitch)*follow
       const key=c=>+pressed.has('Key'+c)
       wish.set(key('D')-key('A'),key('E')-key('Q'),key('S')-key('W')).add(axes).clampLength(0,1)
-      // Give the entrance panorama some distance from the rear door.
-      // After the first translation always turn about the chosen eye point.
-      if(!arriving&&wish.lengthSq())entrance=false
-      if(entrance)pos.set(-.695*sin(yaw),1.43,2.005+.695*cos(yaw))
       if(!arriving&&cruising&&!pilot){
-        entrance=false
         pilot=cruise(pos,yaw,pitch,milk,!assist,zoom)
         if(!pilot)stopCruise()
       }
@@ -174,6 +198,24 @@ export function navigator3d(milk,onCruise){
         pitch=wantedPitch=frame.pitch
         if(frame.stopped)pilot=null
       }else if(!arriving){
+        // Choose intent before smoothing. A reversing stick must cancel
+        // the old route immediately, even if velocity still points forward.
+        // Hysteresis keeps a thumb near the forward cone from toggling it.
+        if(wish.lengthSq()>0){
+          const manual=wish.y!==0||-wish.z<=Math.abs(wish.x)*(direct?2:1.4)
+          const changed=manual!==direct
+          if(changed){
+            releaseCourse()
+            direct=manual
+          }
+          // Keep only momentum along the requested translation. Releasing
+          // A while backing diagonally must not leave a sideways drift.
+          if(direct||changed){
+            const lengthSq=wish.x*wish.x+wish.z*wish.z
+            const carry=lengthSq?Math.max(0,(velocity.x*wish.x+velocity.z*wish.z)/lengthSq):0
+            velocity.set(wish.x*carry,velocity.y,wish.z*carry)
+          }
+        }
         velocity.lerp(wish,1-Math.exp(-step*13))
         advance(step,assist)
       }

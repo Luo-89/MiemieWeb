@@ -340,13 +340,14 @@ export function structure(hall,earth,clock){
   // Recess the grate below the wheel track, leaving the machined face flush.
   trench(shell)
   consolidate(shell)
-  // The normal entry camera sees through this wall. Interior viewpoints
-  // need the inward face behind the pressure lock.
-  const entry=group(hall,0,0,3.19)
-  entry.rotation.y=Math.PI
-  entry.userData.articulated=true
-  transferWall(entry,clock,vent,serviceBay,earth)
+  // Only the hatch and its surround are cut away for the entrance shot.
+  // Keep the two wings in a separate batch, even when materials match.
+  const entry=group(hall,0,0,3.19),sides=group(hall,0,0,3.19)
+  entry.rotation.y=sides.rotation.y=Math.PI
+  entry.userData.articulated=sides.userData.articulated=true
+  transferWall(entry,clock,vent,serviceBay,earth,sides)
   consolidate(entry)
+  consolidate(sides)
   return entry
 }
 
