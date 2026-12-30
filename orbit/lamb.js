@@ -426,27 +426,57 @@ function join(parts){
  g.setIndex(new T.BufferAttribute(idx,1))
  return g
 }
+// Layer a single gesture onto the sampled idle pose before blending clips.
+function idlePose(b,g){
+ if(g.t<=0)return
+ const x=g.t/g.length,d=g.side,a=g.amount*Math.sin(Math.PI*x)**2
+ const ear=d<0?b.Ear_L:b.Ear_R
+ switch(g.kind){
+ case 0: // Listen
+   b.Head.rotateY(d*.25*a);b.Head.rotateZ(-d*.089*a)
+   ear.rotateZ(.13*d*a);b.Body.rotateZ(-.029*d*a);break
+ case 1: // One ear flicks
+   ear.rotateZ(.24*d*a*Math.sin(4*Math.PI*x));ear.rotateY(.1*a);break
+ case 2: // Two sniffs, followed by the curl
+   b.Head.rotateX(-.12*a*(1+.46*Math.sin(4*Math.PI*x)))
+   b.Curl.rotateX(.084*a*Math.sin(4*Math.PI*x-.5));break
+ case 3: // Look back as the tip of the tail follows its base
+   b.TailBase.rotateZ(.38*a*Math.sin(5*Math.PI*x))
+   b.TailTip.rotateZ(.24*a*Math.sin(5*Math.PI*x-.74))
+   b.Head.rotateY(.13*d*a);b.Body.rotateZ(.045*a*Math.sin(3*Math.PI*x));break
+ case 4: // Nod
+   b.Head.rotateX(.12*a);b.Ear_R.rotateZ(-.15*a);b.Ear_L.rotateZ(.12*a)
+   b.Paw_R.rotateZ(.18*a);b.Body.position.y-=.003*a;break
+ }
+}
+
 function shade(root){
- const contact={value:[new T.Vector2(),new T.Vector2()]},weight={value:new T.Vector2()}
+ const contact={value:[new T.Vector3(),new T.Vector3()]},lift={value:0},settled={value:0}
  const shadow=new T.Mesh(new T.PlaneGeometry(.68,.68),new T.ShaderMaterial({
-  uniforms:{contact,weight},transparent:true,depthWrite:false,
+  uniforms:{contact,lift,settled},transparent:true,depthWrite:false,
   vertexShader:`varying vec2 p;
     void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-  fragmentShader:`varying vec2 p;uniform vec2 contact[2],weight;
+  fragmentShader:`varying vec2 p;uniform vec3 contact[2];uniform float lift,settled;
+    float footShade(vec3 c){
+      vec2 d=p-c.xy;
+      return exp(-dot(d,d)*690./(1.+45.*c.z)-85.*c.z);
+    }
     void main(){
-      vec2 a=p-contact[0],b=p-contact[1];
-      float feet=max(weight.x*exp(-dot(a,a)*690.),weight.y*exp(-dot(b,b)*690.));
-      float body=exp(-dot(p,p)*63.);
-      gl_FragColor=vec4(.001,.002,.007,.88*(body*.74+feet*(1.-body*.74)));
+      float feet=max(footShade(contact[0]),footShade(contact[1]));
+      float pressure=mix(feet,exp(-dot(p,p)*200.),settled)*(1.-lift);
+      float body=exp(-dot(p,p)*63.)*(.74-.31*lift);
+      gl_FragColor=vec4(.001,.002,.007,.88*(body+pressure*(1.-body)));
     }`
  }))
  shadow.rotation.x=-Math.PI/2;shadow.position.y=.005;shadow.renderOrder=1
  root.add(shadow)
  return ()=>{
+   const {Root,Body}=rig.byName
+   lift.value=T.MathUtils.clamp(Root.position.y/.038,0,1)
+   settled.value=T.MathUtils.smoothstep(.129+.11*(Body.scale.y-1)-Body.position.y,.005,.0155)
    for(let i=0;i<2;i++){
      const e=(i?rig.byName.Foot_R:rig.byName.Foot_L).matrixWorld.elements
-     contact.value[i].set(e[12],-e[14])
-     weight.value.setComponent(i,Math.exp(-86*Math.max(0,e[13]-.013)))
+     contact.value[i].set(e[12],-e[14],Math.max(0,e[13]-.013))
    }
  }
 }
@@ -491,6 +521,7 @@ function attachLamb(scene,doc,array){
  const prev=bones.map(()=>({p:new T.Vector3(),q:new T.Quaternion(),s:new T.Vector3()}))
  let last='',age=0,skipped=0
  const ahead=new T.Vector3()
+ const rest=new T.Vector3(),identity=new T.Quaternion(),unit=new T.Vector3(1,1,1)
  scene.add(root)
  function draw(actor,camera,dt,studio=false){
    root.position.set(actor.x,.001,actor.z)
@@ -511,15 +542,25 @@ function attachLamb(scene,doc,array){
    skipped+=dt
    if(name===last&&mobile&&distance>3&&skipped<.039&&dt>0)return
    age+=skipped;skipped=0
-   if(name!==last){
+   if(name!==last||actor.restart){
      bones.forEach((b,i)=>{prev[i].p.copy(b.position);prev[i].q.copy(b.quaternion);prev[i].s.copy(b.scale)})
      age=last?0:1;last=name
    }
    const clip=clips[name],time=actor.time%clip.duration
    bones.forEach((b,i)=>{b.position.fromArray(nodes[i].translation);b.quaternion.identity();b.scale.setScalar(1)})
    for(const {curve,dest} of clip.tracks)dest.fromArray(curve.evaluate(time))
+   if(studio&&name==='Idle'&&actor.gesture)idlePose(byName,actor.gesture)
    if(name==='Walk'||name==='Trot'){
-     for(const b of [byName.Foot_L,byName.Foot_R])b.position.z=.018+(b.position.z-.018)*actor.stride
+     if(!studio){
+       for(const b of [byName.Foot_L,byName.Foot_R])b.position.z=.018+(b.position.z-.018)*actor.stride
+     }else if(actor.cycles===1){
+       const ease=T.MathUtils.smoothstep(time,clip.duration-.24,clip.duration)
+       if(ease>0)bones.forEach((b,i)=>{
+         b.position.lerp(rest.fromArray(nodes[i].translation),ease)
+         b.scale.lerp(unit,ease)
+         b.quaternion.slerp(identity,ease)
+       })
+     }
    }
    const blend=1-T.MathUtils.smoothstep(age,0,.24)
    if(blend>0)bones.forEach((b,i)=>{b.position.lerp(prev[i].p,blend);b.quaternion.slerp(prev[i].q,blend);b.scale.lerp(prev[i].s,blend)})

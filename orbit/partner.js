@@ -18,6 +18,20 @@ const gestures=[
 const $=s=>document.querySelector(s)
 const clamp=T.MathUtils.clamp
 
+// Idle gestures span the six-second breathing loop. Only playback time
+// advances them, so switching tabs cannot skip a pause or a gesture.
+function tickIdle(actor,dt){
+  const g=actor.gesture
+  g.t+=dt
+  if(g.t<g.length)return
+  const kind=(g.kind+1+Math.floor(Math.random()*4))%5
+  actor.gesture={
+    kind,t:-1.2-Math.random()*3.4,
+    length:[1.9,.87,1.35,1.65,1.1][kind]*(.85+Math.random()*.35),
+    side:Math.random()<.5?-1:1,amount:.68+Math.random()*.32
+  }
+}
+
 export function partnerPreview(companion,planet,expose,preference,cancelTouch){
   const trigger=$('#planet'),panel=$('#partner'),pad=$('#spin'),bar=$('#gestures')
   const home=companion?.root.parent,point=new T.Vector3()
@@ -67,6 +81,9 @@ export function partnerPreview(companion,planet,expose,preference,cancelTouch){
     active=i
     actor.action=i<0?'Idle':gestures[i][0]
     actor.time=0
+    actor.restart=true
+    actor.cycles=actor.action==='Walk'?3:actor.action==='Trot'?4:1
+    actor.gesture=i<0?{kind:Math.floor(5*Math.random()),t:0,length:0}:null
     if(i>=0)next=(i+1)%gestures.length
     if(i>=0&&Math.floor(i/6)!==page)showPage(1-page)
     else mark()
@@ -170,12 +187,19 @@ export function partnerPreview(companion,planet,expose,preference,cancelTouch){
   }
   function draw(dt){
     if(!companion)return
-    const step=Math.min(.1,dt)
-    if(active>=0||!preference.matches)actor.time+=step
-    const loops=actor.action==='Walk'?3:actor.action==='Trot'?5:1
-    if(active>=0&&actor.time>=companion.duration(actor.action)*loops)play(-1)
+    const step=actor.restart?0:Math.min(.075,dt)
+    if(active>=0||!preference.matches){
+      if(active<0)tickIdle(actor,step)
+      const duration=companion.duration(actor.action)
+      actor.time+=step
+      if(actor.time>=duration){
+        if(active<0||--actor.cycles>0)actor.time%=duration
+        else play(-1)
+      }
+    }
     stage.frame(yaw,pitch,zoom)
     companion.draw(actor,stage.camera,step,true)
+    actor.restart=false
     expose(stage.scene,stage.camera)
   }
   return {locate,key,draw,get opened(){return !panel.hidden}}
